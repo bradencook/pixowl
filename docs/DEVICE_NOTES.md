@@ -1,0 +1,64 @@
+# iPixel 32x32 panel — what we learned (tested on hardware)
+
+Device: Vaettlo 32x32 LED matrix, iPixel Color family (BLE name `LED_BLE_…`).
+Library: pypixelcolor 0.5.0 (bleak). Everything below was verified on the real panel
+unless marked *unverified*. Dates: Dec 2026.
+
+## Transport
+
+- BLE; connect ≈ 1.3 s. Throughput ≈ 4.5–7 KB/s (a 120 KB GIF ≈ 17 s, 13 KB ≈ 2 s).
+- Every command is `[len u16 LE][cmd id][type id][payload…]` and the device ACKs it.
+- On connect the library sends "get device info" `08 00 01 80 HH MM SS 00` — this **also sets
+  the device clock** from the host's local time. So the time is right after any connect.
+- The standalone `set_time` command is that same packet; the device replies with device info,
+  not an ACK, so the library times out — but the time IS set. Don't treat that as failure.
+
+## Commands that work
+
+| What | Bytes / call | Notes |
+|---|---|---|
+| Show image/GIF | `send_image` / raw plan `_build_send_plan(data, True, save_slot=n)` | slot 0 = live, 1..N = saved. Uploading a slot displays it immediately. |
+| **Playlist** | `08 80 <count u16 LE> <slot> <slot> …` (len = 6 + count) | Device cycles those saved slots by itself, each held for its GIF's full play time. Survives disconnect and unplug/replug. pypixelcolor's `show_slot(n)` is this with one slot. |
+| Delete slot | `07 00 02 01 01 00 <n>` | |
+| Clock | `0B 00 06 01 style h24 show_date YY MM DD DOW` | styles 0–8 built in; device keeps time itself |
+| Text | `send_text` | colours, rainbow 1–9, animations |
+| Brightness | `set_brightness 0-100` | 1 is usable in a dark room |
+| Power | `set_power on/off` | off = dark, nothing lost |
+| Orientation, fun mode/pixels | work | |
+| Schedule on/off | `set_schedule` (`11 80 …`) | *unverified* |
+
+Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
+
+## Slot / gallery behaviour
+
+- Storage: 30 slots / 3.5 MB accepted, **kept, and played back** via a 30-slot playlist.
+  Ceiling beyond that not tested on purpose (unknown full-memory behaviour; bad slot data
+  once bootlooped the panel). Slot index is one byte (max 255).
+- **Do not start rotation with `show_slot(<empty slot>)`.** It only rotates via a firmware
+  fallback and often parks on one slot forever. This caused every "stuck on X" bug; content,
+  frame count, frame timing, slot position, last-uploaded slot, deletes and power cycles were
+  all ruled out. Always send an explicit playlist.
+- Dwell per slot = the GIF's total play time (≈ 5 s default for short ones). GIF loop count is
+  ignored. To hold an item ~30 s, repeat/stretch frames to 30 s.
+- Frame cap: keep ≤ 180 frames per slot (240 failed once, but that was before the playlist fix).
+
+## GIF encoding that works well
+
+- 32x32, shared global palette, no dithering, disposal 1. Pillow merges identical frames — to
+  hold a still for N s, alternate an invisible palette-mirror pixel (`render._encode_hold`).
+- Background knockout: flood-fill the dominant border colour; also remove enclosed pockets of
+  it unless it's near-white (keeps Snoopy's white body).
+- The library's own `send_image` re-encodes GIFs per-frame (~4x bigger); send raw bytes instead.
+
+## Custom clock face
+
+The panel can't run time for a GIF, so render the next 30 min as one GIF (one frame per 10 s,
+first frame stretched to the next 10-s boundary, ≈ 13 KB) and re-send every 10 min. Fall back
+to a built-in face before disconnecting for good.
+
+## Host-side (macOS) notes
+
+- BLE permission belongs to the terminal app that spawns the daemon.
+- Ambient light: `/usr/libexec/corebrightnessdiag status-info` → `AggregatedLux`.
+- Keep-awake while working: `caffeinate -s -w <pid>` (AC only; doesn't stop manual sleep).
+- Claude Code `/color` is readable from the transcript (`agent-color`) but cannot be set by hooks.

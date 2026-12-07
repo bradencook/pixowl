@@ -6,7 +6,7 @@ thin client. Optional add-ons live in `addons/` and plug in through entry points
 
 ## Commands
 
-- Setup: `python -m venv .venv && .venv/bin/pip install -e ".[dev]" -e addons/claude -e addons/macos_light`
+- Setup: `python -m venv .venv && .venv/bin/pip install -e ".[dev]" -e addons/claude -e addons/macos_light -e addons/snake`
 - Tests (no panel needed): `.venv/bin/python -m pytest -q`. Run the full suite before every commit.
 - Run the service in the foreground: `.venv/bin/pixowl service run`
 

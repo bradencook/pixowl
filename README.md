@@ -51,6 +51,7 @@ Optional extras live in `addons/` and install next to pixowl:
 |---|---|
 | [`claude`](addons/claude) | Shows [Claude Code](https://claude.com/claude-code) sessions on the panel: working, needs you, done, one tile per session. |
 | [`macos_light`](addons/macos_light) | Follows your Mac's ambient light sensor for brightness and learns your preferences. |
+| [`snake`](addons/snake) | `pixowl snake`: play snake on the panel, steering from your terminal. Uses live drawing. |
 
 ```bash
 pipx inject pixowl "git+https://github.com/bradencook/pixowl#subdirectory=addons/claude"
@@ -64,7 +65,7 @@ Writing your own: [docs/addons.md](docs/addons.md). Talking to the service over 
 ## Develop
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -e ".[dev]" -e addons/claude -e addons/macos_light
+python -m venv .venv && .venv/bin/pip install -e ".[dev]" -e addons/claude -e addons/macos_light -e addons/snake
 .venv/bin/python -m pytest -q
 ```
 

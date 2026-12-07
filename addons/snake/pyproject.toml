@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pixowl-snake"
+version = "0.1.0"
+description = "pixowl add-on: play snake on the panel from your terminal."
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "Braden Cook" }]
+dependencies = ["pixowl"]
+
+[project.entry-points."pixowl.cli"]
+snake = "pixowl_snake.cli:register_cli"
+
+[tool.hatch.build.targets.wheel]
+packages = ["pixowl_snake"]

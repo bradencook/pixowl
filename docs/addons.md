@@ -2,8 +2,9 @@
 
 An add-on is a Python package that the service loads at start-up. It can put a **layer** on
 the screen, drive brightness, keep its own settings, and add `pixowl <name> …` commands.
-Examples in this repo: [`addons/claude`](../addons/claude) and
-[`addons/macos_light`](../addons/macos_light).
+Examples in this repo: [`addons/claude`](../addons/claude),
+[`addons/macos_light`](../addons/macos_light) and [`addons/snake`](../addons/snake) (a CLI-only
+add-on that draws pixel by pixel through the live-drawing API in [api.md](api.md)).
 
 ## Register it
 

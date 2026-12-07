@@ -42,6 +42,10 @@ class GalleryMap:
     def name(self, slot: int) -> str | None:
         return (self._m.get(str(slot)) or {}).get("name")
 
+    def lib(self, slot: int) -> str | None:
+        """The library item (pixowl.library) this slot holds, if the web app's picks put it there."""
+        return (self._m.get(str(slot)) or {}).get("lib")
+
     def size(self, slot: int) -> int:
         return int((self._m.get(str(slot)) or {}).get("size") or 0)
 
@@ -56,8 +60,10 @@ class GalleryMap:
         used = set(self.slots())
         return [s for s in range(1, GALLERY_MAX_SLOTS + 1) if s not in used][:n]
 
-    def put(self, slot: int, h: str, name: str | None, size: int) -> None:
+    def put(self, slot: int, h: str, name: str | None, size: int, lib: str | None = None) -> None:
         self._m[str(slot)] = {"hash": h, "name": name, "size": int(size)}
+        if lib:
+            self._m[str(slot)]["lib"] = lib
 
     def drop(self, slot: int) -> None:
         self._m.pop(str(slot), None)

@@ -23,6 +23,7 @@ from pixowl.device import SerialDevice, Device, DeviceError
 from pixowl.render import clockface, effects, gif, message, owl
 from pixowl import protocol
 from pixowl.gallerymap import GalleryMap
+from pixowl.library import Library
 from pixowl.render.gallery import (GALLERY_ENCODER, GALLERY_MAX_SLOTS, OWL_SLOT, VERIFIED_STORAGE_BYTES,
                                   gallery_gif, item_hash)
 from pixowl.screen import Layer, Overlay, Screen, ScreenState, decide
@@ -31,7 +32,8 @@ log = logging.getLogger("pixowl.service")
 
 LIVE_LEASE_SECS = 10.0     # a live session that sends nothing for this long is ended
 LIVE_MAX_PIXELS = 256      # per request
-MODE_KINDS = ("auto", "clock", "gallery", "show", "playlist", "effect", "say", "emoji", "owl", "message")
+MODE_KINDS = ("auto", "clock", "gallery", "show", "playlist", "effect", "say", "emoji", "owl", "message",
+              "library")
 OVERLAY_OPS = ("say", "emoji", "show", "effect", "clock", "message")
 IDLE_KINDS = ("owl", "clock", "gallery")
 CONNECT_TIMEOUT = 15
@@ -76,6 +78,8 @@ class Service:
         self.pl_index, self.pl_next = 0, 0.0
         self.idle_since: float | None = None
         self.stopping = False
+        self.sending: dict | None = None         # {"done": n, "total": m} while saved picks upload
+        self._library: Library | None = None
 
     # ------------------------------------------------------------------ connection
     async def _connect_now(self) -> None:
@@ -238,6 +242,8 @@ class Service:
             await self.draw("show", {"path": path, "fit": pin.get("fit"), "knockout": pin.get("knockout")})
         elif kind == "owl":
             await self.show_idle("owl")
+        elif kind == "library":
+            await self._library_play(pin.get("items") or [])
         else:
             await self.draw(kind, pin)
 
@@ -373,6 +379,126 @@ class Service:
                 self.last_key = None
             elif self._gallery_showing():
                 await self._gallery_play()
+
+    # ------------------------------------------------------------------ library (the web app's saved things)
+    @property
+    def library(self) -> Library:
+        if self._library is None:
+            self._library = Library(paths.state_dir() / "library")
+        return self._library
+
+    def _check_pick(self, ids) -> list[str]:
+        if not isinstance(ids, list) or not ids:
+            raise ValueError("pick at least one thing to show")
+        ids = list(dict.fromkeys(str(i) for i in ids))
+        for i in ids:
+            self.library.get(i)
+        if "b-clock" in ids and len(ids) > 1:
+            raise ValueError("the clock shows on its own; pick it by itself")
+        if len([i for i in ids if i != "b-owl"]) > GALLERY_MAX_SLOTS:
+            raise ValueError(f"pick at most {GALLERY_MAX_SLOTS} things to take turns")
+        return ids
+
+    async def show_library(self, ids) -> None:
+        """Pin saved things: one, or several taking turns. Returns at once; the tick puts them on
+        the panel (uploading what isn't there yet), and `sending` reports progress meanwhile."""
+        self._check_paused()
+        ids = self._check_pick(ids)
+        self.cfg["pinned"] = {"kind": "library", "items": ids}
+        cfgmod.save_config(self.cfg)
+        self.overlay_, self.last_key = None, None
+        if self.leds_off:
+            try:
+                await self._wake_for_command()
+            except DeviceError:
+                pass
+
+    async def library_delete(self, item_id: str) -> None:
+        """Delete a saved thing. If it was showing it leaves the cycle; its panel slot is freed
+        (just forgotten: we always play explicit slot lists, so it is never shown again)."""
+        self.library.delete(item_id)
+        pin = self.cfg.get("pinned") or {}
+        if pin.get("kind") == "library" and item_id in (pin.get("items") or []):
+            rest = [i for i in pin["items"] if i != item_id]
+            self.cfg["pinned"] = {"kind": "library", "items": rest} if rest else {"kind": "auto"}
+            cfgmod.save_config(self.cfg)
+            self.last_key = None
+        g = self.gallery
+        for s in [s for s in g.slots() if g.lib(s) == item_id]:
+            g.drop(s)
+        cfgmod.save_state(self.state)
+
+    def _library_exists(self, item_id: str) -> bool:
+        try:
+            self.library.get(item_id)
+            return True
+        except ValueError:
+            return False
+
+    async def _library_play(self, ids: list[str]) -> None:
+        """Make sure every picked thing is in a panel slot, then play exactly those slots.
+        Slots are a cache: same content (item_hash) stays put; new things go into free slots,
+        then into slots the current pick doesn't use."""
+        lib = self.library
+        ids = [i for i in ids if self._library_exists(i)]
+        if not ids:
+            return
+        if ids == ["b-clock"]:
+            await self.show_idle("clock")
+            return
+        opts = self._gallery_opts({"every": 30})
+        plan = []
+        for i in ids:
+            path = None if i == "b-owl" else await asyncio.to_thread(lib.panel_file, i)
+            plan.append((i, path, item_hash(path, opts) if path else None))
+        g = self.gallery
+        by_hash = {g.hash(s): s for s in g.slots()}
+        keep = {by_hash[h] for _, p, h in plan if p and h in by_hash}
+        need = [(i, p, h) for i, p, h in plan if p and h not in by_hash]
+        need = list({h: (i, p, h) for i, p, h in need}.values())        # same content twice: one upload
+        self.sending = {"done": 0, "total": len(need)} if need else None
+        try:
+            for n, (i, path, h) in enumerate(need):
+                used = set(g.slots())
+                free = [s for s in range(1, GALLERY_MAX_SLOTS + 1) if s not in used]
+                slot = free[0] if free else min(s for s in used if s not in keep)
+                min_tempo = 1.0 if lib.get(i)["kind"] == "message" else 0.3   # don't slow text down
+                data, secs = await asyncio.to_thread(gallery_gif, path, opts[0], False, False,
+                                                     max_bytes=opts[4] * 1024, tempo=opts[5], min_tempo=min_tempo)
+                await self.device.send_gif(data, slot=slot, timeout=180)
+                g.put(slot, h, lib.get(i)["name"], len(data), lib=i)
+                cfgmod.save_state(self.state)
+                log.info("library %s → slot %d (%d B, %.0f s)", i, slot, len(data), secs)
+                keep.add(slot)
+                by_hash[h] = slot
+                self.sending = {"done": n + 1, "total": len(need)}
+        finally:
+            self.sending = None
+        slots = []
+        for i, path, h in plan:
+            if i == "b-owl":
+                await self.ensure_owl()
+                slots.append(OWL_SLOT)
+            else:
+                slots.append(by_hash[h])
+        await self.device.play_slots(list(dict.fromkeys(slots)))     # an explicit list, never an empty slot
+
+    def library_view(self) -> dict:
+        """What the web app needs: everything saved, what's showing (as item ids), upload progress."""
+        pin = self.cfg.get("pinned") or {"kind": "auto"}
+        sc = self.screen
+        showing: list[str] = []
+        if pin.get("kind") == "library":
+            showing = list(pin.get("items") or [])
+        elif sc and sc.kind in ("pinned", "idle"):
+            what = sc.payload.get("kind") if isinstance(sc.payload, dict) else sc.payload
+            if what in ("owl", "clock"):
+                showing = [f"b-{what}"]
+            elif what == "effect":
+                showing = [f"b-{sc.payload.get('name')}"]
+        return {"items": self.library.items(), "showing": showing, "sending": self.sending,
+                "showing_text": self._showing(), "connected": bool(self.device.connected),
+                "paused": self.paused, "power": "off" if self.leds_off else "on"}
 
     # ------------------------------------------------------------------ commands
     def _check_paused(self) -> None:
@@ -531,6 +657,8 @@ class Service:
             raise ValueError(f"effect must be one of {', '.join(effects.EFFECTS)}")
         elif kind == "message":
             message.validate(mode.get("text"), mode.get("color", "ffffff"), mode.get("style", "fit"))
+        elif kind == "library":
+            mode = {"kind": "library", "items": self._check_pick(mode.get("items"))}
         elif kind in ("say", "emoji") and not mode.get("text"):
             raise ValueError(f"{kind}: text is required")
         self.cfg["pinned"] = mode
@@ -685,6 +813,11 @@ class Service:
             return f"{p.name} (add-on screen)"
         if sc.kind == "overlay":
             return f"{p.op} (for a few seconds)"
+        if sc.kind == "pinned" and p.get("kind") == "library":
+            ids = [i for i in p.get("items") or [] if self._library_exists(i)]
+            if len(ids) == 1:
+                return f"{self.library.get(ids[0])['name']} (pinned)"
+            return f"{len(ids)} saved things taking turns (pinned)"
         if sc.kind == "pinned":
             return f"{p.get('kind')} (pinned)"
         return f"{p} (idle screen)"

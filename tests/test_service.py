@@ -515,3 +515,99 @@ async def test_message_can_be_pinned_and_bad_text_is_refused(svc):
         await svc.set_mode({"kind": "message", "text": "x" * 41})
     with pytest.raises(ValueError):
         await svc.overlay("message", {"text": "hi", "color": "nope"}, 5)
+
+
+# ---------------------------------------------------------------- the web app's library
+def _strip(colours):
+    import io
+    im = Image.new("RGB", (32 * len(colours), 32))
+    for i, c in enumerate(colours):
+        im.paste(c, (i * 32, 0, i * 32 + 32, 32))
+    b = io.BytesIO(); im.save(b, "PNG")
+    return b.getvalue()
+
+
+def _pic(svc, colour):
+    return svc.library.add_picture("p", _strip([colour]), [1000])["id"]
+
+
+async def test_showing_saved_things_returns_at_once_and_the_tick_puts_them_up(svc):
+    a, b = _pic(svc, (200, 0, 0)), _pic(svc, (0, 200, 0))
+    await svc.show_library([a, b, "b-owl"])
+    assert "send_gif" not in svc.device.names()                     # nothing sent by the request
+    assert svc.cfg["pinned"] == {"kind": "library", "items": [a, b, "b-owl"]}
+    await svc.tick()
+    slots = svc.device.playing
+    assert len(slots) == 3 and slots[-1] == OWL_SLOT
+    assert {svc.gallery.lib(s) for s in slots[:2]} == {a, b}
+    assert svc.library_view()["showing"] == [a, b, "b-owl"]
+
+
+async def test_showing_the_same_things_again_uploads_nothing(svc):
+    a = _pic(svc, (200, 0, 0))
+    await svc.show_library([a]); await svc.tick()
+    n = len(svc.device.calls)
+    await svc.show_library(["b-owl"]); await svc.tick()
+    await svc.show_library([a]); await svc.tick()
+    assert [c for c in svc.device.calls[n:] if c[0] == "send_gif" and c[1][1] != OWL_SLOT] == []
+    assert svc.device.playing == [svc.gallery.slots()[0]]
+
+
+async def test_a_full_panel_makes_room_by_replacing_slots_not_in_the_pick(svc):
+    ids = [_pic(svc, (i, 0, 0)) for i in range(1, 31)]
+    await svc.show_library(ids[:29]); await svc.tick()
+    assert len(svc.gallery.slots()) == 29
+    await svc.show_library([ids[29], ids[0]]); await svc.tick()
+    assert len(svc.device.playing) == 2
+    assert [svc.gallery.lib(s) for s in svc.device.playing] == [ids[29], ids[0]]
+
+
+async def test_the_clock_shows_on_its_own(svc):
+    await svc.show_library(["b-clock"]); await svc.tick()
+    assert svc.device.names()[-1] == "clock"
+    with pytest.raises(ValueError, match="own"):
+        await svc.show_library(["b-clock", "b-owl"])
+
+
+async def test_bad_picks_are_refused(svc):
+    for bad in ([], ["nope"], "b-owl"):
+        with pytest.raises(ValueError):
+            await svc.show_library(bad)
+
+
+async def test_deleting_a_showing_item_takes_it_out_of_the_cycle(svc):
+    a, b = _pic(svc, (200, 0, 0)), _pic(svc, (0, 200, 0))
+    await svc.show_library([a, b]); await svc.tick()
+    await svc.library_delete(a)
+    assert svc.cfg["pinned"] == {"kind": "library", "items": [b]}
+    assert a not in {svc.gallery.lib(s) for s in svc.gallery.slots()}
+    await svc.tick()
+    assert [svc.gallery.lib(s) for s in svc.device.playing] == [b]
+    await svc.library_delete(b)
+    assert svc.cfg["pinned"] == {"kind": "auto"}
+
+
+async def test_a_scrolling_message_is_not_slowed_down_to_fill_its_turn(svc):
+    import io
+    m = svc.library.add_message("lunch is here, come and get it", "ffffff", "scroll")["id"]
+    await svc.show_library([m]); await svc.tick()
+    with Image.open(io.BytesIO(svc.device.slots[svc.device.playing[0]])) as im:
+        durs = []
+        for i in range(im.n_frames):
+            im.seek(i); durs.append(im.info["duration"])
+    assert max(durs) <= 130
+
+
+async def test_library_view_reports_what_is_showing_when_not_picked_from_the_library(svc):
+    await svc.tick()                                   # idle owl
+    assert svc.library_view()["showing"] == ["b-owl"]
+    await svc.set_mode({"kind": "effect", "name": "fire"})
+    assert svc.library_view()["showing"] == ["b-fire"]
+
+
+async def test_status_describes_saved_picks_in_words(svc):
+    a = _pic(svc, (200, 0, 0))
+    await svc.show_library([a, "b-owl"]); await svc.tick()
+    assert svc.status()["showing"] == "2 saved things taking turns (pinned)"
+    await svc.show_library(["b-owl"]); await svc.tick()
+    assert svc.status()["showing"] == "Owl (pinned)"

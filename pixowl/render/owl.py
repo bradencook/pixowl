@@ -80,8 +80,8 @@ def _surface(u: float, y: float, blink: bool):
         return "face"
     if d <= 8.8 and y <= 27:
         return "ruff"
-    # chest bib at the bottom, speckled
-    if y >= 27.5 and au < 10:
+    # chest bib at the bottom, speckled; its top row is a little narrower so the corners look rounded
+    if y >= 27.5 and au < (8.6 if y < 28.5 else 10):
         return "speck" if (int(au + 0.5) % 3 == 1 and int(y) % 2 == 0) else "chest"
     return _feathers(u, y, "speck")
 

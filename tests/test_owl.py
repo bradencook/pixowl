@@ -92,3 +92,12 @@ def test_owl_chest_speckles_are_symmetric_facing_front():
         row = [im.getpixel((x, y)) for x in range(32)]
         for k in range(1, 15):
             assert row[15 - k] == row[15 + k], f"row {y}, ±{k} from centre"
+
+
+def test_owl_chest_bib_has_rounded_top_corners():
+    frames, _ = owl.owl_frames()
+    im = frames[0].convert("RGB")
+    chest = owl.P["chest"]
+    assert im.getpixel((6, 28)) != chest and im.getpixel((24, 28)) != chest     # corners cut
+    assert im.getpixel((7, 28)) == chest and im.getpixel((23, 28)) == chest
+    assert im.getpixel((6, 29)) == chest and im.getpixel((24, 29)) == chest     # sides stay straight

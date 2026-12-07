@@ -1,0 +1,87 @@
+import base64
+
+import pytest
+from PIL import Image
+
+from glowl import api, config
+from glowl.device import FakeDevice
+from glowl.service import Service
+
+
+@pytest.fixture
+def svc(tmp_home):
+    cfg = config.load_config()
+    cfg["device"]["address"] = "00000000-0000-0000-0000-000000000000"
+    return Service(cfg, {}, FakeDevice())
+
+
+async def test_status_ok(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.get("/v1/status")
+    assert r.status == 200 and (await r.json())["paused"] is False
+
+
+async def test_overlay_say(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.post("/v1/overlay", json={"op": "say", "text": "hi", "secs": 3})
+    assert r.status == 200
+    assert svc.device.calls[-1][0] == "text"
+
+
+async def test_show_rejects_non_image_400(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.post("/v1/overlay", json={"op": "show", "image_b64": base64.b64encode(b"nope").decode(),
+                                          "filename": "x.gif"})
+    assert r.status == 400 and "image" in (await r.json())["error"]
+
+
+async def test_show_b64_ok(aiohttp_client, svc, tmp_path):
+    p = tmp_path / "a.png"; Image.new("RGB", (8, 8), (200, 0, 0)).save(p)
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.post("/v1/overlay", json={"op": "show", "image_b64": base64.b64encode(p.read_bytes()).decode(),
+                                          "filename": "a.png"})
+    assert r.status == 200 and "send_gif" in svc.device.names()
+
+
+async def test_paused_returns_409(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    await c.post("/v1/service/pause")
+    r = await c.post("/v1/overlay", json={"op": "say", "text": "hi"})
+    assert r.status == 409 and (await r.json())["error"] == "paused"
+
+
+async def test_unreachable_returns_503(aiohttp_client, svc):
+    svc.device.fail_connect = True
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.post("/v1/overlay", json={"op": "say", "text": "hi"})
+    assert r.status == 503 and (await r.json())["error"] == "panel not reachable"
+
+
+async def test_token_required_when_set(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc, token="s3cret"))
+    assert (await c.get("/v1/status")).status == 401
+    r = await c.get("/v1/status", headers={"Authorization": "Bearer s3cret"})
+    assert r.status == 200
+
+
+async def test_serve_refuses_lan_without_token(svc):
+    with pytest.raises(ValueError):
+        await api.serve(svc, "0.0.0.0", 7695, "")
+
+
+async def test_path_upload_refused_from_non_loopback(aiohttp_client, svc, monkeypatch, tmp_path):
+    p = tmp_path / "a.png"; Image.new("RGB", (8, 8)).save(p)
+    monkeypatch.setattr(api, "_is_loopback", lambda request: False)
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.post("/v1/overlay", json={"op": "show", "path": str(p)})
+    assert r.status == 400
+
+
+async def test_mode_and_idle_and_layers(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    assert (await c.put("/v1/mode", json={"kind": "clock"})).status == 200
+    assert (await c.put("/v1/idle", json={"kind": "gallery"})).status == 200
+    assert (await c.put("/v1/idle", json={"kind": "nope"})).status == 400
+    r = await c.post("/v1/layers/ext", json={"gif_b64": base64.b64encode(b"GIF89a").decode(), "attention": True})
+    assert r.status == 200 and svc.layers["ext"].attention
+    assert (await c.delete("/v1/layers/ext")).status == 200 and "ext" not in svc.layers

@@ -17,3 +17,5 @@ glowl stands on the shoulders of people who reverse-engineered these panels firs
 
 - **[ipixel-bridge](https://github.com/hmerrett/ipixel-bridge)** by hmerrett (MIT) — the idea of a
   simulated panel for developing and testing without hardware (`FakeDevice` in `glowl/device.py`).
+- **ipixel-bridge** also inspired the optional bearer-token auth for exposing the local API on a
+  network (`glowl/api.py`).

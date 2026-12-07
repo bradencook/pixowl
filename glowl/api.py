@@ -1,0 +1,198 @@
+"""Local HTTP JSON API (docs/api.md). Bound to 127.0.0.1 unless a token is configured.
+Token auth for LAN use follows ipixel-bridge's approach (credited in CREDITS.md)."""
+from __future__ import annotations
+
+import base64
+import binascii
+import hmac
+import ipaddress
+import time
+from pathlib import Path
+
+from aiohttp import web
+
+from glowl import paths
+from glowl.device import DeviceError
+from glowl.render.gif import InvalidImage
+from glowl.screen import Layer
+from glowl.service import Service, ServicePaused
+
+MAX_UPLOAD = 20 * 1024 * 1024
+
+
+class BadRequest(Exception):
+    pass
+
+
+def _is_loopback(request: web.Request) -> bool:
+    try:
+        return ipaddress.ip_address(request.remote or "").is_loopback
+    except ValueError:
+        return False
+
+
+def _err(status: int, msg: str) -> web.Response:
+    return web.json_response({"error": msg}, status=status)
+
+
+@web.middleware
+async def _errors(request, handler):
+    try:
+        return await handler(request)
+    except web.HTTPException:
+        raise
+    except ServicePaused:
+        return _err(409, "paused")
+    except DeviceError:
+        return _err(503, "panel not reachable")
+    except (BadRequest, InvalidImage, ValueError, KeyError, TypeError) as e:
+        return _err(400, str(e).strip("'\"") or type(e).__name__)
+
+
+def _auth(token: str):
+    @web.middleware
+    async def mw(request, handler):
+        if token:
+            got = request.headers.get("Authorization", "")
+            if not hmac.compare_digest(got, f"Bearer {token}"):
+                return _err(401, "missing or wrong token")
+        return await handler(request)
+    return mw
+
+
+async def _body(request) -> dict:
+    if not request.can_read_body:
+        return {}
+    try:
+        data = await request.json()
+    except Exception as e:
+        raise BadRequest("body must be JSON") from e
+    if not isinstance(data, dict):
+        raise BadRequest("body must be a JSON object")
+    return data
+
+
+def _file_from(request, body: dict, key: str = "path") -> str:
+    """A local path (only from this machine) or an uploaded image_b64 + filename."""
+    if body.get("image_b64"):
+        try:
+            raw = base64.b64decode(body["image_b64"], validate=True)
+        except (binascii.Error, ValueError) as e:
+            raise BadRequest("image_b64 is not valid base64") from e
+        if len(raw) > MAX_UPLOAD:
+            raise BadRequest("image is larger than 20 MB")
+        d = paths.state_dir() / "uploads"
+        d.mkdir(parents=True, exist_ok=True)
+        name = Path(str(body.get("filename") or "upload.gif")).name
+        p = d / f"{int(time.time() * 1000)}-{name}"
+        p.write_bytes(raw)
+        return str(p)
+    if body.get(key):
+        if not _is_loopback(request):
+            raise BadRequest("file paths are only accepted from this computer; upload image_b64 instead")
+        return str(body[key])
+    raise BadRequest("give image_b64 + filename (or path, from this computer)")
+
+
+def create_app(service: Service, token: str = "") -> web.Application:
+    app = web.Application(middlewares=[_auth(token), _errors], client_max_size=MAX_UPLOAD * 2)
+    r = web.RouteTableDef()
+
+    @r.get("/v1/status")
+    async def status(request):
+        return web.json_response(service.status())
+
+    @r.post("/v1/overlay")
+    async def overlay(request):
+        b = await _body(request)
+        op = b.pop("op", None)
+        secs = float(b.pop("secs", 8) or 8)
+        if op == "show":
+            b["path"] = _file_from(request, b)
+            b.pop("image_b64", None)
+        await service.overlay(op, b, secs)
+        return web.json_response({"ok": True})
+
+    @r.put("/v1/mode")
+    async def mode(request):
+        b = await _body(request)
+        kind = b.get("kind")
+        if kind == "show":
+            b["path"] = _file_from(request, b)
+            b.pop("image_b64", None)
+        elif kind in ("gallery", "playlist"):
+            items = b.get("items") or []
+            if items and not _is_loopback(request):
+                raise BadRequest("file paths are only accepted from this computer; use uploads")
+            for up in b.pop("uploads", []) or []:
+                items.append(_file_from(request, up))
+            b["items"] = items
+        applied = await service.set_mode(b)
+        return web.json_response({"ok": True, "applied": applied})
+
+    @r.put("/v1/idle")
+    async def idle(request):
+        service.set_idle((await _body(request)).get("kind"))
+        return web.json_response({"ok": True})
+
+    @r.put("/v1/clock-style")
+    async def clock_style(request):
+        service.set_clock_style((await _body(request)).get("style"))
+        return web.json_response({"ok": True})
+
+    @r.put("/v1/brightness")
+    async def brightness(request):
+        b = await _body(request)
+        await service.set_brightness(b.get("level"), b.get("mode"))
+        return web.json_response({"ok": True})
+
+    @r.put("/v1/power")
+    async def power(request):
+        await service.set_power(bool((await _body(request)).get("on", True)))
+        return web.json_response({"ok": True})
+
+    @r.post("/v1/layers/{name}")
+    async def set_layer(request):
+        b = await _body(request)
+        name = request.match_info["name"]
+        try:
+            data = base64.b64decode(b["gif_b64"], validate=True)
+        except (binascii.Error, ValueError, KeyError) as e:
+            raise BadRequest("gif_b64 (base64 GIF from glowl.render) is required") from e
+        service.set_layer(name, Layer(name, str(b.get("key") or hash(data)), data, bool(b.get("attention")),
+                                      bool(b.get("active", True)), int(b.get("priority", 0))))
+        return web.json_response({"ok": True})
+
+    @r.delete("/v1/layers/{name}")
+    async def del_layer(request):
+        service.set_layer(request.match_info["name"], None)
+        return web.json_response({"ok": True})
+
+    @r.post("/v1/service/{action}")
+    async def svc_action(request):
+        action = request.match_info["action"]
+        if action == "pause":
+            await service.pause()
+        elif action == "resume":
+            await service.resume()
+        elif action == "stop":
+            service.stopping = True
+        else:
+            raise BadRequest("action must be pause, resume or stop")
+        return web.json_response({"ok": True})
+
+    app.add_routes(r)
+    return app
+
+
+async def serve(service: Service, host: str, port: int, token: str) -> web.AppRunner:
+    try:
+        loopback = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        loopback = host == "localhost"
+    if not loopback and not token:
+        raise ValueError(f"refusing to listen on {host} without api.token set in config.toml")
+    runner = web.AppRunner(create_app(service, token))
+    await runner.setup()
+    await web.TCPSite(runner, host, port).start()
+    return runner

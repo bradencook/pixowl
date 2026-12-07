@@ -38,8 +38,12 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
   anything above 30. pixowl: gallery 1–29, owl in 30.
   Total storage ceiling beyond 3.5 MB not tested on purpose (unknown full-memory behaviour;
   bad slot data once bootlooped the panel).
-- **Verified 2026-12-07:** saved slots survive power cycles; opening a BLE connection
-  changes nothing on screen; `playlist [30]` on a fresh connection plays slot 30.
+- **Verified 2026-12-07:** saved slots survive power cycles; `playlist [30]` on a fresh
+  connection plays slot 30.
+- **Corrected 2026-12-07:** an earlier note here said opening a BLE connection changes nothing
+  on screen. The owner sees the panel show a **Bluetooth logo every time it reconnects**. So
+  pixowl should hold one connection rather than connect per command: dropping and reconnecting
+  between commands would flash the logo each time.
   (A "slots stopped persisting" theory from the same day was wrong and is retracted.)
 - **Verified 2026-12-07: playlists can skip slots.** `playlist [1, 30]` alternated between
   slot 1 and slot 30 and never showed slots 2–7, which held other images. So the gallery can

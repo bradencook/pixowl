@@ -20,7 +20,7 @@
 - Never start rotation with `show_slot(<empty>)`; rotation = playlist command only (DEVICE_NOTES).
 - Only GIFs produced by `glowl.render` are ever written to the device (corrupt slot data can bootloop it).
 - Gallery hash scheme and `GALLERY_ENCODER = "v8-30s-180f"` stay byte-identical to `claude_pixel/` so migration doesn't re-upload Braden's slots: per item `sha1(file_bytes + json.dumps([every, fit, knockout, GALLERY_ENCODER, max_kb, tempo]).encode()).hexdigest()[:16]`.
-- Gallery limits: ≤ 29 items (slots 1–29), ≤ 180 frames/item, ~30 s/item. **Slot 30 is reserved for the owl mascot.**
+- Gallery limits: ≤ 30 items (slots 1–30), ≤ 180 frames/item, ~30 s/item. **Slot 31 is reserved for the owl mascot.** Verified storage is 3.5 MB total: warn (don't block) when a gallery's total upload exceeds `VERIFIED_STORAGE_BYTES = 3_500_000`.
 - Idle choices: `owl` (default), `clock`, `gallery`. The owl is original art (Braden's reference GIF is inspiration for the head-turn motion only — never traced or copied).
 - No personal data in the repo: no BLE address, home-directory paths, emails other than in git metadata, Braden's art.
 - Every borrowed code/fact/idea is credited in `CREDITS.md` in the same commit (and inline at borrowed code). No GPL code or assets copied.
@@ -113,7 +113,7 @@
   - `gif`: `gif_bytes(frames, ms=85, colors=40, reserve=()) -> bytes`, `encode_hold(frames, durs, colors=96) -> bytes`, `load_frames(path, fit=False, knockout=False) -> tuple[list[Image], list[int]]`, `prepare_file(path, fit=False, max_frames=48, knockout=False) -> bytes`, `validate_image(path) -> None` (raises `InvalidImage(msg)`: unreadable/not an image, 0 frames, file > 20 MB, either side > 2048 px).
   - `knockout.knockout_bg(img, thresh=48) -> Image`.
   - `effects.EFFECTS: tuple[str, ...]`, `effect_frames(name, n=32) -> tuple[list[Image], int]` (plasma, fire, matrix, starfield, confetti, life, spark — `spark` here is a generic sparkle, not the Claude spark).
-  - `gallery`: `GALLERY_MAX_SLOTS = 29`, `OWL_SLOT = 30`, `GALLERY_MAX_SECS = 30.0`, `GALLERY_MAX_FRAMES = 180`, `GALLERY_ENCODER = "v8-30s-180f"`, `gallery_gif(path, secs=30, fit=False, knockout=False, max_bytes=150_000, max_frames=180, tempo=1.0, min_tempo=0.3) -> tuple[bytes, float]`, `item_hash(path, opts: list) -> str` (the Global-Constraints hash).
+  - `gallery`: `GALLERY_MAX_SLOTS = 30`, `OWL_SLOT = 31`, `VERIFIED_STORAGE_BYTES = 3_500_000`, `GALLERY_MAX_SECS = 30.0`, `GALLERY_MAX_FRAMES = 180`, `GALLERY_ENCODER = "v8-30s-180f"`, `gallery_gif(path, secs=30, fit=False, knockout=False, max_bytes=150_000, max_frames=180, tempo=1.0, min_tempo=0.3) -> tuple[bytes, float]`, `item_hash(path, opts: list) -> str` (the Global-Constraints hash).
   - `clockface`: `CLOCK_STEP = 10`, `CLOCK_SPAN_MIN = 30`, `clock_frame(t: float) -> Image`, `clock_gif(start: float, minutes=30, step=10) -> bytes`.
   - `preview.contact_sheet(frames, path, scale=8, every=4)`.
 
@@ -140,7 +140,8 @@ front (hold ~3 s, one slow blink) → ¾ left → left profile (beak points left
 
 - [ ] **Step 1: Failing tests:** `test_owl_frames_32x32` (all frames 32×32 RGB); `test_owl_loop_length` (sum(durations) between 9000 and 13000 ms); `test_owl_head_turn_has_back_view` (some frame has no amber-eye pixels in the head region while the body region is unchanged vs frame 0); `test_owl_gif_small` (`len(owl_gif()) < 60_000`, frames ≤ 180).
 - [ ] **Step 2–4:** Run → FAIL, draw the owl, render `glowl preview owl /tmp/owl.png` contact sheet and show it to Braden; iterate on his feedback; run → PASS.
-- [ ] **Step 5:** `scripts/make_logo.py` writes `docs/img/owl-front.png` (front frame upscaled ×16 nearest) and `docs/img/owl-turn.gif` (full loop ×8) for the README. Commit `feat: owl mascot idle animation and logo`.
+- [ ] **Step 5: Hardware check (Braden's panel, old daemon paused):** with slots 1–30 occupied, upload the owl to slot 31 and `play_slots([31])` → owl turns; then `play_slots(1..30)` → gallery still rotates. Record the result in `docs/DEVICE_NOTES.md` (slot 31 verified or not). If slot 31 fails, fall back to `GALLERY_MAX_SLOTS = 29`, `OWL_SLOT = 30` and tell Braden.
+- [ ] **Step 6:** `scripts/make_logo.py` writes `docs/img/owl-front.png` (front frame upscaled ×16 nearest) and `docs/img/owl-turn.gif` (full loop ×8) for the README. Commit `feat: owl mascot idle animation and logo`.
 
 ### Task 5: Screen-stack resolver (option B)
 
@@ -180,9 +181,10 @@ front (hold ~3 s, one slow blink) → ¾ left → left profile (beak points left
 - [ ] **Step 1: Failing tests** (FakeDevice + fake clock):
   - `test_gallery_uses_playlist_not_empty_slot`: set_mode gallery with 3 fixture files → calls include `play_slots([1,2,3])` and no `show_slot`.
   - `test_gallery_reupload_only_changed`: second sync with one file changed → exactly one `send_gif`.
-  - `test_gallery_rejects_30_items` → ValueError (slot 30 is the owl's).
+  - `test_gallery_rejects_31_items` → ValueError.
+  - `test_gallery_warns_over_verified_storage`: items totalling > 3.5 MB → `status()["warnings"]` mentions the verified limit; upload still happens.
   - `test_attention_layer_interrupts_pinned_then_restores_gallery`: pinned gallery, set attention layer → layer gif sent; clear layer → `play_slots` re-sent.
-  - `test_idle_owl_uploads_once_and_plays_slot_30`: two idle entries → one `send_gif(slot=30)`, `play_slots([30])` each time.
+  - `test_idle_owl_uploads_once_and_plays_slot_31`: two idle entries → one `send_gif(slot=31)`, `play_slots([31])` each time.
   - `test_custom_clock_refreshes_every_10_min`: advance clock 601 s → second `send_gif`.
   - `test_unreachable_panel_overlay_raises` (`fail_connect=True` → `DeviceError` within the timeout, fake time).
   - `test_no_address_status_message`: empty address → `status()["error"] == "no panel configured — run glowl setup"`.

@@ -4,7 +4,7 @@ Status: **approved** 2026-12-07 · repo: github.com/bradencook/glowl (public, MI
 
 Name: **glowl** (glow + owl — owls carry messages). Package, repo and CLI command are all `glowl`;
 mascot is an original pixel owl; its **head turning a full 360°** is the default idle animation
-(stored on the panel in reserved slot 30, so it runs with nothing connected) and the logo.
+(stored on the panel in reserved slot 31; gallery keeps slots 1–30, so it runs with nothing connected) and the logo.
 Braden's reference GIF is motion inspiration only — not traced or copied. Name checked free
 on PyPI and GitHub on 2026-12-07.
 

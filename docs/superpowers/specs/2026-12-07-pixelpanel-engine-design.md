@@ -21,7 +21,11 @@ web app and Pi need no engine redesign — they're just another client.
 
 ## Goals
 
-1. Installable Python package `pixelpanel` (macOS + Linux/Raspberry Pi OS, Python ≥ 3.11).
+1. Installable Python package `pixelpanel`, Python ≥ 3.11. **Supported: macOS and Linux**
+   (Raspberry Pi OS on a Pi Zero 2 W is the store target). **Windows: not supported yet, but
+   not blocked** — the core uses portable building blocks (platformdirs-style paths, a portable
+   single-instance lock, OS-specific bits behind small adapters) so it can be added later.
+   Windows users (e.g. the store owner) only ever use the future web app in a browser.
 2. One long-running **service** owns the BLE link; everything else talks to it over a
    **local HTTP JSON API** (replaces today's inbox-file queue).
 3. `pixel` CLI = thin, friendly client of that API, with consistent verbs and good `--help`.
@@ -44,6 +48,7 @@ web app and Pi need no engine redesign — they're just another client.
 - The web app and the Pi image/provisioning (designed for, not built).
 - Anything exposed to the internet; accounts or auth beyond a local bind.
 - Multiple panels per service (one address per install; keep the door open).
+- Windows support and testing (designed not to block it; Claude add-on stays macOS/Linux).
 - Publishing to PyPI (install from git for now).
 
 ## Anti-goals

@@ -442,9 +442,10 @@ class Service:
             "brightness_mode": d.get("brightness_mode"),
             "address": self.cfg["device"].get("address"), "error": error,
             "warnings": list(self.warnings),
-            "addons": {getattr(a, "name", "?"): ("error: " + self.addon_errors[a.name]
-                                                 if getattr(a, "name", "") in self.addon_errors else "ok")
+            "addons": {a.name: ("error: " + self.addon_errors[a.name] if a.name in self.addon_errors else "ok")
                        for a in self.addons},
+            "addon_errors": {k: v for k, v in self.addon_errors.items()
+                             if k not in {a.name for a in self.addons}},
             "gallery_count": int(self.state.get("gallery_count") or 0),
         }
 

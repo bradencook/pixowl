@@ -4,3 +4,6 @@ __pycache__/
 .DS_Store
 # personal/local state never goes in the repo
 config.local.*
+
+# brainstorming mockups and plan scratch (local only)
+.superpowers/

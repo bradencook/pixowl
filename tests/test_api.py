@@ -167,3 +167,65 @@ async def test_live_routes(aiohttp_client, svc):
     assert (await c.post("/v1/live/pixels", json={"owner": "snake", "pixels": "x"})).status == 400
     assert (await c.post("/v1/live/stop", json={"owner": "snake"})).status == 200
     assert svc.live_owner is None
+
+
+# ---------------------------------------------------------------- web app
+def _strip_b64(n=1):
+    import io
+    im = Image.new("RGB", (32 * n, 32), (200, 40, 0))
+    b = io.BytesIO(); im.save(b, "PNG")
+    return base64.b64encode(b.getvalue()).decode()
+
+
+async def test_web_app_page_is_served_without_a_token(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc, token="s3cret"))
+    r = await c.get("/")
+    assert r.status == 200 and "text/html" in r.headers["Content-Type"]
+    r = await c.get("/app/app.js")
+    assert r.status == 200 and "javascript" in r.headers["Content-Type"]
+    assert (await c.get("/v1/library")).status == 401          # the data still needs the token
+
+
+async def test_library_add_list_preview_delete(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.post("/v1/library/pictures", json={"name": "Biscuit", "strip_png_b64": _strip_b64(2),
+                                                   "delays": [100, 100]})
+    assert r.status == 200
+    item = (await r.json())["item"]
+    lib = await (await c.get("/v1/library")).json()
+    assert lib["items"][0]["id"] == item["id"] and "sending" in lib
+    r = await c.get(f"/v1/library/{item['id']}/preview")
+    assert r.status == 200 and r.headers["Content-Type"] == "image/gif" and (await r.read())[:3] == b"GIF"
+    assert (await c.get("/v1/library/b-fire/preview")).status == 200
+    assert (await c.get("/v1/library/nope/preview")).status == 404
+    assert (await c.delete(f"/v1/library/{item['id']}")).status == 200
+    assert (await c.delete("/v1/library/b-owl")).status == 400
+
+
+async def test_library_rejects_bad_pictures(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.post("/v1/library/pictures", json={"name": "x", "strip_png_b64": "!!", "delays": [100]})
+    assert r.status == 400
+    r = await c.post("/v1/library/pictures", json={"name": "x", "strip_png_b64": _strip_b64(2), "delays": [100]})
+    assert r.status == 400 and "delays" in (await r.json())["error"]
+
+
+async def test_messages_preview_exactly_and_save(aiohttp_client, svc):
+    from pixowl.render import message
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.post("/v1/message-preview", json={"text": "OPEN", "color": "28e678", "style": "fit"})
+    assert r.status == 200 and r.headers["Content-Type"] == "image/gif"
+    assert r.headers["X-Pixowl-Style"] == "fit"
+    assert await r.read() == message.message_gif("OPEN", "28e678", "fit")
+    r = await c.post("/v1/message-preview", json={"text": "EXTRAORDINARILY", "color": "ffffff", "style": "fit"})
+    assert r.headers["X-Pixowl-Style"] == "scroll"
+    assert (await c.post("/v1/message-preview", json={"text": ""})).status == 400
+    r = await c.post("/v1/library/messages", json={"text": "OPEN", "color": "28e678", "style": "fit"})
+    assert r.status == 200 and (await r.json())["item"]["kind"] == "message"
+
+
+async def test_showing_picks_saved_things(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.put("/v1/showing", json={"items": ["b-owl", "b-fire"]})
+    assert r.status == 200 and svc.cfg["pinned"] == {"kind": "library", "items": ["b-owl", "b-fire"]}
+    assert (await c.put("/v1/showing", json={"items": ["b-clock", "b-owl"]})).status == 400

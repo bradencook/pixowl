@@ -18,6 +18,7 @@ Every command explains its options, names and defaults: `pixowl COMMAND --help`.
 | Command | Notes |
 |---|---|
 | `pixowl say TEXT [--color HEX] [--rainbow 1-9] [--anim A] [--speed N] [--bg HEX] [--secs N]` | `--anim`: `scroll_left`, `static`, `blink`, `fade`, `snowflake`, `scroll_up`. |
+| `pixowl say TEXT --fit [--color HEX] [--rainbow N] [--secs N]` | pixowl draws it to sit still: the biggest of three fonts whose word-wrapped lines fit (4 letters × 3 lines, 5 × 4, or 8 × 5), centred, in capitals. Scrolls if it can't fit. At most 40 characters; any `--rainbow` means rainbow letters. Same drawing as the web app's preview. |
 | `pixowl emoji E [--secs N]` | One emoji, drawn by the panel. |
 | `pixowl show FILE [--fit] [--knockout] [--secs N]` | PNG/JPEG/GIF/WebP. `--fit` letterboxes instead of cropping; `--knockout` blacks out a solid background. |
 | `pixowl effect NAME [--secs N]` | `plasma`, `fire`, `matrix`, `starfield`, `confetti`, `life`, `spark`. |
@@ -51,6 +52,12 @@ Attention layers (e.g. a Claude session that needs you) still break through a pi
 | `pixowl gallery remove SLOT…` | Delete images by slot number. Nothing else moves or re-uploads. |
 
 `pixowl mode gallery FILES/DIRS…` replaces the whole gallery.
+
+## The web app
+
+| Command | Notes |
+|---|---|
+| `pixowl web` | Prints the web app's link. With the API on loopback only this computer can open it; on a network (`[api] host = "0.0.0.0"` plus `token`) the link carries `#key=…`, which the browser remembers. |
 
 ## Fallback and appearance
 

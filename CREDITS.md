@@ -7,6 +7,10 @@ pixowl stands on the shoulders of people who reverse-engineered these panels fir
 - **[pypixelcolor](https://github.com/lucagoc/pypixelcolor)** by lucagoc (MIT): Bluetooth
   transport, framing, text rendering. pixowl uses it for every panel connection.
 
+- **[Preact](https://preactjs.com)** by Jason Miller (MIT) and **[htm](https://github.com/developit/htm)**
+  (Apache-2.0): the web app's screens, vendored unchanged as `pixowl/web/app/vendor/preact-htm.js`
+  (htm's `preact/standalone` build); their license texts are in `vendor/LICENSES.txt`.
+
 ## Protocol references
 
 - **[Almo7aya/openipixelcolor](https://github.com/Almo7aya/openipixelcolor)** (GPL-2.0):
@@ -28,5 +32,6 @@ pixowl stands on the shoulders of people who reverse-engineered these panels fir
 
 ## Art
 
-The owl and all built-in animations are original to pixowl. The owl's head turn was loosely
+The owl, all built-in animations, the 5x7 message font and the web app's GIF decoder are original
+to pixowl. The owl's head turn was loosely
 inspired by the classic "owl rotating its head" motion; no frames were traced or copied.

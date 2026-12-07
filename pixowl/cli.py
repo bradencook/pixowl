@@ -241,6 +241,11 @@ def build_parser() -> argparse.ArgumentParser:
              "  pixowl preview owl owl.png\n  pixowl preview fire fire.png")
     p.add_argument("what", metavar="WHAT", help="owl, clock, or an effect name")
     p.add_argument("out", metavar="OUT.png", help="where to write the PNG")
+    _cmd(sub, "web", "the link to the web app (for phones on the same Wi-Fi)",
+         "Print the address of the web app: what's showing, everything saved, messages and pictures.\n"
+         "On a network ([api] host = \"0.0.0.0\" and a token in config.toml) the link carries the\n"
+         "key, so share it only with people who may change the panel.", "  pixowl web")
+
     p = _cmd(sub, "service", "run/install/stop the background service",
              "The service owns the Bluetooth link; every other command talks to it and starts it if needed.\n\n"
              "  run        run in the foreground (what the login service runs)\n"
@@ -324,6 +329,8 @@ def _dispatch(a, cfg) -> int:
         return _preview(a.what, a.out)
     if cmd == "service":
         return _service(a.action, cfg)
+    if cmd == "web":
+        return _web(cfg)
     if getattr(a, "addon_handler", None):
         return a.addon_handler(a, cfg) or 0
 
@@ -445,6 +452,38 @@ def _gallery(a, c) -> int:
             print("saved; it will upload when the panel is reachable")
             return 0
     print("ok")
+    return 0
+
+
+def _lan_names() -> list[str]:
+    """This computer's name on the local network and its LAN address (best effort)."""
+    import socket
+    names = []
+    host = socket.gethostname()
+    if host:
+        names.append(host if host.endswith(".local") else f"{host}.local")
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))          # picks the outgoing interface; sends nothing
+            names.append(s.getsockname()[0])
+    except OSError:
+        pass
+    return names
+
+
+def _web(cfg) -> int:
+    api_cfg = cfg["api"]
+    host, port, token = str(api_cfg.get("host", "127.0.0.1")), int(api_cfg.get("port", 7695)), api_cfg.get("token", "")
+    if host in ("127.0.0.1", "localhost", "::1"):
+        print(f"http://127.0.0.1:{port}/")
+        print("Only this computer can open it. For phones, set [api] host = \"0.0.0.0\" and a token in "
+              "config.toml, then restart the service.")
+        return 0
+    key = f"#key={token}" if token else ""
+    names = [host] if host not in ("0.0.0.0", "::") else _lan_names()
+    for n in names:
+        print(f"http://{n}:{port}/{key}")
+    print("Anyone with this link can change the panel; the key is remembered by their browser.")
     return 0
 
 

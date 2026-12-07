@@ -29,6 +29,7 @@ On macOS the first Bluetooth scan asks for permission for your terminal app.
 
 ```bash
 pixowl say "lunch is here" --color ff8800        # scroll a message
+pixowl say "HALF OFF RUGS" --fit --secs 0         # sits still: smaller letters, several lines
 pixowl emoji 🎉 --secs 6                          # one big emoji
 pixowl show ~/Pictures/cat.gif --knockout         # a GIF, solid background blacked out
 pixowl effect fire --secs 10                      # plasma, fire, matrix, starfield, confetti, life, spark
@@ -42,6 +43,15 @@ pixowl status                                     # what the panel and service a
 
 The gallery keeps rotating after your computer sleeps or the panel is unplugged and plugged
 back in: it lives on the panel. Full reference: [docs/cli.md](docs/cli.md).
+
+## The web app
+
+`pixowl web` prints a link. Open it on a phone on the same Wi-Fi: see what's showing, pick from
+everything saved (one thing, or several taking turns), write a message with an exact preview, or
+add a photo, GIF or emoji (framed and cleaned up on the phone; only the finished 32×32 frames are
+sent). pixowl decides what lives in the panel's slots. Made for a small computer like a
+Raspberry Pi behind a shop's panel. For phones, set `[api] host = "0.0.0.0"` and a `token` in
+config.toml; the link carries the key.
 
 ## Add-ons
 

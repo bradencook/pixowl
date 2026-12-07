@@ -113,6 +113,34 @@ For external tools that want a live layer without writing an add-on:
 `key` identifies the content (same key = no re-send). Active layers show in `auto` mode;
 `attention` layers break through anything pinned. Higher `priority` wins.
 
+### Web app
+
+`GET /` serves the web app and `GET /app/…` its files. These need no token (they hold no
+secrets); everything below does, like the rest of the API.
+
+- `GET /v1/library`: `{"items": [...], "showing": [ids], "sending": {"done": 1, "total": 3} | null,
+  "showing_text": "…", "connected": true, "paused": false, "power": "on"}`. Items are
+  `{"id", "kind": "picture" | "message" | "builtin", "name", "builtin"}`; user items come newest
+  first, then the built-ins `b-owl`, `b-clock` and `b-<effect>`. `showing` lists item ids, also
+  when the owl, clock or an effect is up for another reason.
+- `GET /v1/library/{id}/preview`: the 32×32 GIF (for user items, exactly what goes to the panel).
+  404 for unknown ids.
+- `POST /v1/library/pictures`: `{"name": "Biscuit", "strip_png_b64": "…", "delays": [100, …]}`.
+  The frames are 32×32 side by side in one PNG (at most 120); a delay in ms per frame (20-10000).
+  The browser does the decoding, cropping and clean-up; pixowl encodes the GIF. Returns `{"item": …}`.
+- `POST /v1/library/messages`: `{"text": "HALF OFF RUGS", "color": "ffc800" | "rainbow", "style": "fit" | "scroll"}`.
+- `POST /v1/message-preview`: same body; returns the GIF and an `X-Pixowl-Style` header saying
+  whether it sits still (`fit`) or had to scroll.
+- `DELETE /v1/library/{id}`: deletes something people added (400 for built-ins). If it was
+  showing, it leaves the cycle; the last one going unpins.
+- `PUT /v1/showing`: `{"items": [ids]}`. One shows on its own; several take turns (about 30 s
+  each, saved on the panel). The clock only shows on its own; at most 29 at once (plus the owl).
+  Returns at once; uploads happen in the background and `sending` reports them. Same as
+  `PUT /v1/mode` with `{"kind": "library", "items": [...]}`, which waits for the panel.
+
+Overlays and modes also take `{"op"/"kind": "message", "text", "color", "style"}`: pixowl's own
+drawing of a message (`pixowl say --fit`).
+
 ### `POST /v1/service/{pause|resume|stop}`
 
 `pause` releases Bluetooth (the phone app can connect); `resume` takes it back; `stop` exits.

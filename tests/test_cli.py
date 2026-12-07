@@ -261,3 +261,20 @@ def test_say_fit_with_secs_0_pins_it(calls):
     m, path, body = calls[-1]
     assert (m, path, body) == ("PUT", "/v1/mode", {"kind": "message", "text": "OPEN", "color": "rainbow",
                                                     "style": "fit"})
+
+
+def test_web_prints_the_local_link_when_only_this_computer_can_reach_it(tmp_home, capsys):
+    assert cli.main(["web"]) == 0
+    out = capsys.readouterr().out
+    assert "http://127.0.0.1:7695/" in out and "token" in out
+
+
+def test_web_prints_a_link_with_the_key_on_a_network(tmp_home, capsys, monkeypatch):
+    from pixowl import config as cfgmod
+    cfg = cfgmod.load_config()
+    cfg["api"].update(host="0.0.0.0", token="tok3n")
+    cfgmod.save_config(cfg)
+    monkeypatch.setattr(cli, "_lan_names", lambda: ["shop-pi.local", "192.168.1.20"])
+    assert cli.main(["web"]) == 0
+    out = capsys.readouterr().out
+    assert "http://shop-pi.local:7695/#key=tok3n" in out and "http://192.168.1.20:7695/#key=tok3n" in out

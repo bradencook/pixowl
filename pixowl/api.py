@@ -2,6 +2,7 @@
 Token auth for LAN use follows ipixel-bridge's approach (credited in CREDITS.md)."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import hmac
@@ -16,11 +17,13 @@ from PIL import Image
 
 from pixowl import paths
 from pixowl.device import DeviceError
+from pixowl.render import message
 from pixowl.render.gif import InvalidImage
 from pixowl.screen import Layer
 from pixowl.service import Service, PanelBusy, ServicePaused
 
 MAX_UPLOAD = 20 * 1024 * 1024
+WEB_DIR = Path(__file__).parent / "web"
 log = logging.getLogger("pixowl.api")
 
 
@@ -87,10 +90,15 @@ def _browser_guard(token: str):
     return mw
 
 
+def _is_web_page(request) -> bool:
+    """The web app's own files hold no secrets; the data they fetch still needs the token."""
+    return request.method in ("GET", "HEAD") and (request.path == "/" or request.path.startswith("/app/"))
+
+
 def _auth(token: str):
     @web.middleware
     async def mw(request, handler):
-        if token:
+        if token and not _is_web_page(request):
             got = request.headers.get("Authorization", "")
             if not hmac.compare_digest(got, f"Bearer {token}"):
                 return _err(401, "missing or wrong token")
@@ -250,7 +258,64 @@ def create_app(service: Service, token: str = "") -> web.Application:
             raise BadRequest("action must be pause, resume or stop")
         return web.json_response({"ok": True})
 
+    # ------------------------------------------------------------ the web app (docs/api.md "Web app")
+    @r.get("/")
+    async def index(request):
+        return web.FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+    @r.get("/v1/library")
+    async def library(request):
+        return web.json_response(service.library_view())
+
+    @r.get("/v1/library/{id}/preview")
+    async def library_preview(request):
+        item_id = request.match_info["id"]
+        try:
+            item = service.library.get(item_id)
+        except ValueError:
+            return _err(404, "no such item")
+        data = await asyncio.to_thread(service.library.preview, item_id)
+        cache = "private, max-age=3600" if item["builtin"] else "private, max-age=31536000, immutable"
+        return web.Response(body=data, content_type="image/gif", headers={"Cache-Control": cache})
+
+    @r.post("/v1/library/pictures")
+    async def library_picture(request):
+        b = await _body(request)
+        try:
+            raw = base64.b64decode(str(b.get("strip_png_b64") or ""), validate=True)
+        except (binascii.Error, ValueError) as e:
+            raise BadRequest("strip_png_b64 is not valid base64") from e
+        item = await asyncio.to_thread(service.library.add_picture, b.get("name"), raw, b.get("delays") or [])
+        return web.json_response({"item": item})
+
+    @r.post("/v1/library/messages")
+    async def library_message(request):
+        b = await _body(request)
+        item = await asyncio.to_thread(service.library.add_message, b.get("text"), b.get("color", "ffffff"),
+                                       b.get("style", "fit"))
+        return web.json_response({"item": item})
+
+    @r.delete("/v1/library/{id}")
+    async def library_delete(request):
+        await service.library_delete(request.match_info["id"])
+        return web.json_response({"ok": True})
+
+    @r.post("/v1/message-preview")
+    async def message_preview(request):
+        b = await _body(request)
+        text, color, style = b.get("text"), b.get("color", "ffffff"), b.get("style", "fit")
+        message.validate(text, color, style)
+        used = "fit" if style == "fit" and message.fit_layout(text) else "scroll"
+        data = await asyncio.to_thread(message.message_gif, text, color, used)
+        return web.Response(body=data, content_type="image/gif", headers={"X-Pixowl-Style": used})
+
+    @r.put("/v1/showing")
+    async def showing(request):
+        await service.show_library((await _body(request)).get("items"))
+        return web.json_response({"ok": True})
+
     app.add_routes(r)
+    app.router.add_static("/app/", WEB_DIR / "app")
     return app
 
 

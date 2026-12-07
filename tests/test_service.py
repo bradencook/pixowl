@@ -499,3 +499,19 @@ async def test_bad_pixels_are_refused_before_anything_is_sent(svc):
     with pytest.raises(ValueError):
         await svc.live_pixels("snake", [[0, 0, "ffffff"], [40, 0, "ffffff"]])
     assert svc.device.calls[n:] == []
+
+
+async def test_message_overlay_sends_our_own_fitted_gif(svc):
+    await svc.overlay("message", {"text": "OPEN", "color": "28e678", "style": "fit"}, 5)
+    assert svc.device.names()[-1] == "send_gif"
+    from pixowl.render import message
+    assert svc.device.last_gif == message.message_gif("OPEN", "28e678", "fit")
+
+
+async def test_message_can_be_pinned_and_bad_text_is_refused(svc):
+    assert await svc.set_mode({"kind": "message", "text": "HALF OFF RUGS", "color": "ffc800"})
+    assert svc.device.names()[-1] == "send_gif"
+    with pytest.raises(ValueError):
+        await svc.set_mode({"kind": "message", "text": "x" * 41})
+    with pytest.raises(ValueError):
+        await svc.overlay("message", {"text": "hi", "color": "nope"}, 5)

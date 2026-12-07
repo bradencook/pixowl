@@ -20,7 +20,7 @@ from PIL import Image
 from pixowl import config as cfgmod
 from pixowl import paths
 from pixowl.device import SerialDevice, Device, DeviceError
-from pixowl.render import clockface, effects, gif, owl
+from pixowl.render import clockface, effects, gif, message, owl
 from pixowl import protocol
 from pixowl.gallerymap import GalleryMap
 from pixowl.render.gallery import (GALLERY_ENCODER, GALLERY_MAX_SLOTS, OWL_SLOT, VERIFIED_STORAGE_BYTES,
@@ -31,8 +31,8 @@ log = logging.getLogger("pixowl.service")
 
 LIVE_LEASE_SECS = 10.0     # a live session that sends nothing for this long is ended
 LIVE_MAX_PIXELS = 256      # per request
-MODE_KINDS = ("auto", "clock", "gallery", "show", "playlist", "effect", "say", "emoji", "owl")
-OVERLAY_OPS = ("say", "emoji", "show", "effect", "clock")
+MODE_KINDS = ("auto", "clock", "gallery", "show", "playlist", "effect", "say", "emoji", "owl", "message")
+OVERLAY_OPS = ("say", "emoji", "show", "effect", "clock", "message")
 IDLE_KINDS = ("owl", "clock", "gallery")
 CONNECT_TIMEOUT = 15
 
@@ -212,6 +212,9 @@ class Service:
             data = await asyncio.to_thread(gif.prepare_file, p["path"], fit=p.get("fit") == "fit",
                                            knockout=bool(p.get("knockout")))
             await self.device.send_gif(data)
+        elif op == "message":
+            await self.device.send_gif(await asyncio.to_thread(
+                message.message_gif, p["text"], p.get("color", "ffffff"), p.get("style", "fit")))
         elif op == "effect":
             frames, ms = await asyncio.to_thread(effects.effect_frames, p["name"])
             await self.device.send_gif(await asyncio.to_thread(gif.gif_bytes, frames, ms, colors=96))
@@ -384,6 +387,8 @@ class Service:
             gif.validate_image(params["path"])
         if op == "effect" and params.get("name") not in effects.EFFECTS:
             raise ValueError(f"effect must be one of {', '.join(effects.EFFECTS)}")
+        if op == "message":
+            message.validate(params.get("text"), params.get("color", "ffffff"), params.get("style", "fit"))
         async with self._draw:
             await self._connect_now()
             await self._wake_for_command()
@@ -524,6 +529,8 @@ class Service:
             mode["path"] = self._copy_in("show", [mode["path"]])[0]
         elif kind == "effect" and mode.get("name") not in effects.EFFECTS:
             raise ValueError(f"effect must be one of {', '.join(effects.EFFECTS)}")
+        elif kind == "message":
+            message.validate(mode.get("text"), mode.get("color", "ffffff"), mode.get("style", "fit"))
         elif kind in ("say", "emoji") and not mode.get("text"):
             raise ValueError(f"{kind}: text is required")
         self.cfg["pinned"] = mode

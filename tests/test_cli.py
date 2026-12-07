@@ -247,3 +247,17 @@ def test_service_stop_waits_until_the_old_service_is_gone(tmp_home, monkeypatch)
     monkeypatch.setattr(cli, "_sleep", lambda s: None)
     assert cli.main(["service", "stop"]) == 0
     assert next(answers, "done") == "done", "kept checking until the service was gone"
+
+
+def test_say_fit_draws_the_message_itself(calls):
+    assert cli.main(["say", "HALF OFF RUGS", "--fit", "--color", "ffc800", "--secs", "5"]) == 0
+    m, path, body = calls[-1]
+    assert (m, path) == ("POST", "/v1/overlay")
+    assert body == {"op": "message", "text": "HALF OFF RUGS", "color": "ffc800", "style": "fit", "secs": 5.0}
+
+
+def test_say_fit_with_secs_0_pins_it(calls):
+    assert cli.main(["say", "OPEN", "--fit", "--rainbow", "1", "--secs", "0"]) == 0
+    m, path, body = calls[-1]
+    assert (m, path, body) == ("PUT", "/v1/mode", {"kind": "message", "text": "OPEN", "color": "rainbow",
+                                                    "style": "fit"})

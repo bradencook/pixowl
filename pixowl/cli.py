@@ -106,9 +106,14 @@ def build_parser() -> argparse.ArgumentParser:
              "Scroll (or flash) a text message, then go back to what was showing.",
              '  pixowl say "lunch is here"\n'
              '  pixowl say "OPEN" --anim static --color 28e678 --secs 0     stays up until changed\n'
-             '  pixowl say "party" --rainbow 3 --speed 90')
+             '  pixowl say "party" --rainbow 3 --speed 90\n'
+             '  pixowl say "HALF OFF RUGS" --fit --secs 0    sits still: smaller letters, several lines')
     p.add_argument("text", help="the message; quote it if it has spaces")
     text_opts(p)
+    p.add_argument("--fit", action="store_true",
+                   help="draw it to fit the panel without scrolling (smaller letters or several lines, "
+                        "in capitals; scrolls anyway if it can't fit; at most 40 characters). "
+                        "Uses --color, or any --rainbow for rainbow letters")
     p.add_argument("--secs", type=float, help=KEEP + " (default: long enough to read it)")
 
     p = _cmd(sub, "emoji", "show one big emoji",
@@ -330,7 +335,10 @@ def _dispatch(a, cfg) -> int:
         return 0
     if cmd in ("say", "emoji", "show", "effect", "clock") and a.secs == 0:
         return _pin_quick(a, c)
-    if cmd == "say":
+    if cmd == "say" and a.fit:
+        c.request("POST", "/v1/overlay", {"op": "message", **_message_body(a),
+                                          "secs": a.secs or max(6.0, len(a.text) * 0.55)})
+    elif cmd == "say":
         body = {"op": "say", "text": a.text, "color": _hex(a.color), "rainbow": a.rainbow, "anim": a.anim,
                 "speed": a.speed, "secs": a.secs or max(6.0, len(a.text) * 0.55)}
         if a.bg:
@@ -440,10 +448,16 @@ def _gallery(a, c) -> int:
     return 0
 
 
+def _message_body(a) -> dict:
+    return {"text": a.text, "color": "rainbow" if a.rainbow else _hex(a.color), "style": "fit"}
+
+
 def _pin_quick(a, c) -> int:
     """`--secs 0` on a quick command: pin it instead of timing out."""
     body: dict = {"kind": a.cmd}
-    if a.cmd == "say":
+    if a.cmd == "say" and a.fit:
+        body = {"kind": "message", **_message_body(a)}
+    elif a.cmd == "say":
         body.update(text=a.text, color=_hex(a.color), rainbow=a.rainbow, anim=a.anim, speed=a.speed)
         if a.bg:
             body["bg"] = _hex(a.bg)

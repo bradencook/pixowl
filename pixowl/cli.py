@@ -18,7 +18,7 @@ EPILOG = """examples:
   pixowl mode gallery ~/Pictures/pixel/ --every 30 --knockout
                                               save up to 29 images onto the panel; it rotates them itself
   pixowl mode clock --style custom             pin pixowl's own clock face
-  pixowl idle owl                              what shows when nothing is happening
+  pixowl idle gallery                          what to fall back to when add-ons go quiet
   pixowl off / pixowl on                        LEDs dark / back on
 
 Quick commands (say, emoji, show, effect, clock) play for a few seconds, then the panel
@@ -88,7 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
          "Close the phone app first: only one app can hold the panel's Bluetooth link.",
          "  pixowl setup")
     p = _cmd(sub, "status", "what the panel and service are doing",
-             "Show the connection, what's on screen, the pinned mode, idle screen, brightness and add-ons.",
+             "Show the connection, what's on screen, the pinned mode, the fallback screen, brightness and add-ons.",
              "  pixowl status\n  pixowl status --json")
     p.add_argument("--json", action="store_true", help="print the raw status as JSON")
 
@@ -147,7 +147,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = _cmd(sub, "mode", "pin what the panel shows until changed",
              "Pin something so it stays up instead of the normal (auto) behaviour.\n"
              "Nothing is pinned by default; pixowl unpin goes back to that. With no KIND, print what's pinned.\n\n"
-             "  auto       default: add-on screens (e.g. Claude sessions) when active, idle screen otherwise\n"
+             "  auto       default: add-on screens (e.g. Claude sessions), then the fallback (pixowl idle)\n"
              "  owl        the owl, right now\n"
              "  clock      a clock (--style)\n"
              "  show       one image or GIF: pixowl mode show FILE\n"
@@ -180,7 +180,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     _cmd(sub, "unpin", "back to normal: stop showing the pinned thing",
          "Go back to auto, the default: add-on screens (e.g. Claude sessions) while they're active,\n"
-         "then the idle screen. Same as pixowl mode auto.", "  pixowl unpin")
+         "then the fallback screen (pixowl idle). Same as pixowl mode auto.", "  pixowl unpin")
 
     p = _cmd(sub, "gallery", "list, add to, remove from or play the images saved on the panel",
              "The gallery is up to 29 images saved on the panel itself. The panel plays them in slot\n"
@@ -200,16 +200,21 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--fit", action="store_true", help="add: letterbox instead of cropping to fill")
     p.add_argument("--tempo", type=float, help="add: animation speed, 0.6 = slower, 1 = as made")
 
-    p = _cmd(sub, "idle", "what shows when nothing is happening, and after how long",
-             "In auto mode, add-on screens (e.g. a Claude session) stay up while they're active and for\n"
-             "--after minutes after that; then the idle screen takes over. With no arguments, print both.\n"
-             "gallery needs a saved gallery (pixowl mode gallery). To show the owl right now: pixowl mode owl",
-             "  pixowl idle owl\n  pixowl idle owl --after 5\n"
-             "  pixowl idle --after 0      straight to the idle screen when a session ends\n  pixowl idle")
+    p = _cmd(sub, "idle", "what the panel falls back to when add-ons go quiet: owl, clock or gallery",
+             "Choose the fallback screen and how long to wait for it.\n\n"
+             "Add-on screens (e.g. Claude sessions) show while something is happening. When none has\n"
+             "had activity for --after minutes (e.g. every session finished), the panel falls back to\n"
+             "this screen. With no add-on screens at all, it shows right away.\n"
+             "Pinning something (pixowl mode …) overrides both until pixowl unpin.\n"
+             "With no arguments, print the current choice. gallery needs a saved gallery.",
+             "  pixowl idle gallery              fall back to the gallery saved on the panel\n"
+             "  pixowl idle clock --after 5      the clock, 5 minutes after the last activity\n"
+             "  pixowl idle --after 0            fall back as soon as sessions finish\n"
+             "  pixowl idle")
     p.add_argument("kind", nargs="?", choices=["owl", "clock", "gallery"], metavar="KIND",
-                   help="owl, clock or gallery")
+                   help="the fallback screen: owl, clock or gallery")
     p.add_argument("--after", type=float, metavar="MIN",
-                   help="minutes of nothing going on before the idle screen shows; 0 = right away (default: 10)")
+                   help="minutes without add-on activity before falling back; 0 = right away (default: 10)")
     p = _cmd(sub, "clock-style", "default clock face: 0-8 (built in) or custom",
              "Set the clock face used when no --style is given. With no STYLE, print it.\n"
              "0-8 are drawn by the panel; custom is pixowl's own face, re-sent every 10 minutes.\n"
@@ -223,7 +228,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("value", nargs="?", metavar="VALUE", help="0-100, auto or manual")
     _cmd(sub, "on", "turn the LEDs on", "Turn the LEDs back on.", "  pixowl on")
     _cmd(sub, "off", "turn the LEDs off (nothing is lost)",
-         "Turn the LEDs off. They stay off (add-ons and idle screens won't wake them) until\n"
+         "Turn the LEDs off. They stay off (add-ons and the fallback screen won't wake them) until\n"
          "pixowl on, or a display command you run (say, show, mode …). Nothing is lost.", "  pixowl off")
     p = _cmd(sub, "preview", "render owl/clock/an effect to a PNG contact sheet",
              "Draw frames to a PNG so you can see them without a panel.\n"
@@ -261,8 +266,8 @@ def _print_status(st: dict) -> None:
         + (" (paused)" if st.get("paused") else "") + (" — LEDs off, `pixowl on` to wake" if st.get("power") == "off" else ""),
         f"showing    {st.get('showing') or st.get('screen') or '-'}",
         "pinned     " + (f"{pin.get('kind')} — pixowl unpin to go back to auto" if pin.get("kind", "auto") != "auto"
-                         else f"nothing (auto): add-on screens when active, "
-                              f"{st.get('idle')} after {st.get('idle_after_min', 10):g} min idle"),
+                         else "nothing (auto): add-on screens, then the fallback"),
+        f"fallback   {st.get('idle')} after {st.get('idle_after_min', 10):g} min without add-on activity",
         f"brightness {st.get('brightness')} ({st.get('brightness_mode', 'manual')})",
     ]
     if st.get("gallery_count"):
@@ -377,7 +382,7 @@ def _dispatch(a, cfg) -> int:
     elif cmd == "idle":
         if not a.kind and a.after is None:
             st = c.request("GET", "/v1/status")
-            print(f"{st.get('idle')} after {st.get('idle_after_min', 10):g} min")
+            print(f"falls back to {st.get('idle')} after {st.get('idle_after_min', 10):g} min without add-on activity")
             return 0
         body = {"kind": a.kind} if a.kind else {}
         if a.after is not None:

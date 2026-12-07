@@ -172,7 +172,7 @@ def test_idle_after(calls, capsys):
     assert calls[-1] == ("PUT", "/v1/idle", {"after_min": 0.0})
     capsys.readouterr()
     cli.main(["idle"])
-    assert capsys.readouterr().out.strip() == "owl after 10 min"
+    assert capsys.readouterr().out.strip() == "falls back to owl after 10 min without add-on activity"
 
 
 def test_mode_owl(calls):
@@ -224,4 +224,10 @@ def test_unpin(calls):
 def test_status_says_what_auto_means(calls, capsys):
     cli.main(["status"])
     out = capsys.readouterr().out
-    assert "nothing" in out and "add-on screens" in out and "owl after 10 min" in out
+    assert "nothing" in out and "add-on screens" in out
+    assert "fallback   owl after 10 min without add-on activity" in out
+
+
+def test_idle_help_talks_about_falling_back(capsys):
+    out = _help(capsys, "idle")
+    assert "falls back" in out and "gallery" in out and "clock" in out

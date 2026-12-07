@@ -32,7 +32,7 @@ glowl say "lunch is here" --color ff8800        # scroll a message
 glowl emoji 🎉 --secs 6                          # one big emoji
 glowl show ~/Pictures/cat.gif --knockout         # a GIF, solid background blacked out
 glowl effect fire --secs 10                      # plasma, fire, matrix, starfield, confetti, life, spark
-glowl mode gallery ~/Pictures/pixel/ --every 30  # up to 30 images saved ON the panel; it rotates them itself
+glowl mode gallery ~/Pictures/pixel/ --every 30  # up to 29 images saved ON the panel; it rotates them itself
 glowl mode clock --style custom                  # pin glowl's own clock face
 glowl idle owl                                   # owl, clock or gallery when nothing is happening
 glowl brightness 30                              # 0-100

@@ -8,8 +8,8 @@ from PIL import Image
 
 from glowl.render.gif import encode_hold, gif_bytes, load_frames
 
-GALLERY_MAX_SLOTS = 30
-OWL_SLOT = 31
+GALLERY_MAX_SLOTS = 29  # the panel has exactly 30 slots (31 is ignored); the owl lives in 30
+OWL_SLOT = 30
 VERIFIED_STORAGE_BYTES = 3_500_000
 GALLERY_MAX_SECS = 30.0
 GALLERY_MAX_FRAMES = 180

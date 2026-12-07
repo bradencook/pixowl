@@ -16,7 +16,7 @@ EPILOG = """examples:
   glowl say "lunch is here" --color ff8800    scroll a message
   glowl show ~/Pictures/cat.gif --knockout    show a GIF for a few seconds
   glowl mode gallery ~/Pictures/pixel/ --every 30 --knockout
-                                              save up to 30 images onto the panel; it rotates them itself
+                                              save up to 29 images onto the panel; it rotates them itself
   glowl mode clock --style custom             pin glowl's own clock face
   glowl idle owl                              what shows when nothing is happening
   glowl off / glowl on                        LEDs dark / back on

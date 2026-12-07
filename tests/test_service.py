@@ -45,10 +45,10 @@ async def test_gallery_reupload_only_changed(svc, tmp_path):
     assert svc.device.names().count("send_gif") - before == 1
 
 
-async def test_gallery_rejects_31_items(svc, tmp_path):
+async def test_gallery_rejects_30_items(svc, tmp_path):
     f = png(tmp_path / "a.png", (9, 9, 9))
     with pytest.raises(ValueError):
-        await svc.set_mode({"kind": "gallery", "items": [f] * 31})
+        await svc.set_mode({"kind": "gallery", "items": [f] * 30})
 
 
 async def test_gallery_warns_over_verified_storage(svc, tmp_path, monkeypatch):
@@ -79,7 +79,7 @@ async def test_custom_clock_refreshes_every_10_min(svc):
     assert svc.device.names().count("send_gif") == n + 1
 
 
-async def test_idle_owl_uploads_once_and_plays_slot_31(svc):
+async def test_idle_owl_uploads_once_and_plays_owl_slot(svc):
     await svc.tick()
     svc.last_key = None
     await svc.tick()
@@ -133,3 +133,11 @@ async def test_show_rejects_bad_file(svc, tmp_path):
     with pytest.raises(InvalidImage):
         await svc.overlay("show", {"path": str(p)}, 5)
     assert "send_gif" not in svc.device.names()
+
+
+async def test_owl_reuploads_when_owl_slot_moves(svc):
+    from glowl.render import owl
+    import hashlib
+    svc.state["owl_hash"] = hashlib.sha1(owl.owl_gif()).hexdigest()[:16]  # hash from the slot-31 era
+    await svc.tick()
+    assert [c for c in svc.device.calls if c[0] == "send_gif" and c[1][1] == OWL_SLOT]

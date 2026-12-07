@@ -35,7 +35,7 @@ glowl mode auto                              # back to live session status (defa
 glowl mode clock [--style 0-8|custom]
 glowl mode show /abs/path/file.gif [--knockout] [--fit]   # --knockout blacks out a solid background
 glowl mode gallery a.gif b.png dir/ --every 30 [--knockout] [--tempo 0.6] [--add]
-                                             # ≤30 items saved ON the panel; it rotates them itself
+                                             # ≤29 items saved ON the panel; it rotates them itself
 glowl mode playlist dir/ --every 30          # any number of items, rotated by the computer
 glowl mode effect fire|plasma|matrix|starfield|confetti|life|spark
 glowl mode say "text" [--color hex]

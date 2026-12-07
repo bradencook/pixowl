@@ -210,7 +210,7 @@ class Service:
 
     async def ensure_owl(self) -> None:
         data = owl.owl_gif()
-        h = hashlib.sha1(data).hexdigest()[:16]
+        h = hashlib.sha1(data + bytes([OWL_SLOT])).hexdigest()[:16]  # slot in the hash: moving it re-uploads
         if self.state.get("owl_hash") != h:
             await self.device.send_gif(data, slot=OWL_SLOT, timeout=60)
             self.state["owl_hash"] = h

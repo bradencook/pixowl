@@ -32,8 +32,12 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
 ## Slot / gallery behaviour
 
 - Storage: 30 slots / 3.5 MB accepted, **kept, and played back** via a 30-slot playlist.
-  Ceiling beyond that not tested on purpose (unknown full-memory behaviour; bad slot data
-  once bootlooped the panel). Slot index is one byte (max 255).
+  **There are exactly 30 slots (1–30).** Verified 2026-12-07: a GIF sent to slot 31 is
+  accepted without error but never shows; a playlist of `[31]` leaves the previous screen up.
+  The same GIF in slot 30 plays fine. The slot index is one byte, but the firmware ignores
+  anything above 30. glowl: gallery 1–29, owl in 30.
+  Total storage ceiling beyond 3.5 MB not tested on purpose (unknown full-memory behaviour;
+  bad slot data once bootlooped the panel).
 - **Do not start rotation with `show_slot(<empty slot>)`.** It only rotates via a firmware
   fallback and often parks on one slot forever. This caused every "stuck on X" bug; content,
   frame count, frame timing, slot position, last-uploaded slot, deletes and power cycles were
@@ -58,6 +62,8 @@ to a built-in face before disconnecting for good.
 
 ## Host-side (macOS) notes
 
+- Only one app can hold the panel's Bluetooth link. A second process (e.g. an old daemon
+  started by another Claude session's hooks) makes every connect fail with no clear error.
 - BLE permission belongs to the app that starts the service (the terminal, or launchd for a login service — see the hardware checklist).
 - Ambient light: `/usr/libexec/corebrightnessdiag status-info` → `AggregatedLux`.
 - Keep-awake while working: `caffeinate -s -w <pid>` (AC only; doesn't stop manual sleep).

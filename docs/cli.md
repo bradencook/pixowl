@@ -29,7 +29,7 @@ running. Colours are hex without `#` (`ff8800`).
 | `glowl mode auto` | Default: add-on layers (e.g. Claude sessions) when active, idle screen otherwise. |
 | `glowl mode clock [--style 0-8\|custom]` | |
 | `glowl mode show FILE [--fit] [--knockout]` | The file is copied, so moving the original is fine. |
-| `glowl mode gallery FILES/DIRS… [--every S] [--shuffle] [--knockout] [--fit] [--tempo T] [--add]` | Up to 30 items, saved **on the panel**. Keeps rotating with the computer asleep or the panel unplugged. Only changed items are re-uploaded (uploads run about 5 KB/s). `--tempo 0.6` slows animations; `--add` appends. |
+| `glowl mode gallery FILES/DIRS… [--every S] [--shuffle] [--knockout] [--fit] [--tempo T] [--add]` | Up to 29 items, saved **on the panel**. Keeps rotating with the computer asleep or the panel unplugged. Only changed items are re-uploaded (uploads run about 5 KB/s). `--tempo 0.6` slows animations; `--add` appends. |
 | `glowl mode playlist FILES/DIRS… [--every S] [--shuffle]` | Any number of items, rotated by the computer (needs it awake). |
 | `glowl mode effect NAME` | |
 | `glowl mode say TEXT [--color …]` | |

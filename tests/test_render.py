@@ -54,7 +54,7 @@ def test_item_hash_matches_legacy(tmp_path):
     legacy = hashlib.sha1(p.read_bytes() + json.dumps(opts).encode()).hexdigest()[:16]
     assert gallery.item_hash(p, opts) == legacy
     assert gallery.GALLERY_ENCODER == "v8-30s-180f"
-    assert (gallery.GALLERY_MAX_SLOTS, gallery.OWL_SLOT) == (30, 31)
+    assert (gallery.GALLERY_MAX_SLOTS, gallery.OWL_SLOT) == (29, 30)  # panel has exactly 30 slots
 
 
 def test_knockout_white_bg_keeps_white_body():

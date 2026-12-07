@@ -14,7 +14,7 @@ panel and glowl version in the PR, and add anything new you learn to
 5. **Custom clock:** `glowl mode clock --style custom` shows the right time; it still shows the right
    time 15 minutes later (re-send every 10 min).
 6. **Idle owl:** `glowl mode auto`, `glowl idle owl`, wait `idle_after_min`: the owl turns
-   its head. Sleep the computer: the owl keeps turning (it lives in slot 31).
+   its head. Sleep the computer: the owl keeps turning (it lives in slot 30).
 7. **Attention over pinned:** pin a clock, then trigger an attention layer (e.g. a Claude
    Code permission prompt with the `claude` add-on). The attention screen shows; the clock
    returns after.

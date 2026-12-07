@@ -73,3 +73,15 @@ def test_idle_and_clock_style(calls):
 def test_brightness_variants(calls):
     cli.main(["brightness", "auto"]); assert calls[-1][2] == {"mode": "auto"}
     cli.main(["brightness", "7"]); assert calls[-1][2] == {"level": 7}
+
+
+def test_mode_and_show_allow_long_uploads(tmp_home, tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(Client, "request", lambda self, m, p, body=None, timeout=20: seen.append((p, timeout)) or
+                        {"ok": True, "applied": True})
+    monkeypatch.setattr(Client, "ensure_service", lambda self, timeout=5: None)
+    (tmp_path / "a.gif").write_bytes(b"x")
+    cli.main(["mode", "gallery", str(tmp_path / "a.gif")])
+    cli.main(["show", str(tmp_path / "a.gif")])
+    t = dict(seen)
+    assert t["/v1/mode"] >= 600 and t["/v1/overlay"] >= 120

@@ -186,11 +186,12 @@ class Service:
         elif op == "emoji":
             await self.device.text(p["text"], anim="static")
         elif op == "show":
-            data = gif.prepare_file(p["path"], fit=p.get("fit") == "fit", knockout=bool(p.get("knockout")))
+            data = await asyncio.to_thread(gif.prepare_file, p["path"], fit=p.get("fit") == "fit",
+                                           knockout=bool(p.get("knockout")))
             await self.device.send_gif(data)
         elif op == "effect":
-            frames, ms = effects.effect_frames(p["name"])
-            await self.device.send_gif(gif.gif_bytes(frames, ms, colors=96))
+            frames, ms = await asyncio.to_thread(effects.effect_frames, p["name"])
+            await self.device.send_gif(await asyncio.to_thread(gif.gif_bytes, frames, ms, colors=96))
         elif op == "clock":
             if self._custom_clock_style(p):
                 await self.custom_clock()
@@ -220,7 +221,7 @@ class Service:
         return items[self.pl_index % len(items)]
 
     async def custom_clock(self) -> None:
-        await self.device.send_gif(clockface.clock_gif(self.clock() + 2.0), timeout=30)
+        await self.device.send_gif(await asyncio.to_thread(clockface.clock_gif, self.clock() + 2.0), timeout=30)
 
     async def builtin_clock(self) -> None:
         d = self.cfg["display"]
@@ -229,7 +230,7 @@ class Service:
                                 bool(d.get("clock_24h", False)))
 
     async def ensure_owl(self) -> None:
-        data = owl.owl_gif()
+        data = await asyncio.to_thread(owl.owl_gif)
         h = hashlib.sha1(data + bytes([OWL_SLOT])).hexdigest()[:16]  # slot in the hash: moving it re-uploads
         if self.state.get("owl_hash") != h:
             await self.device.send_gif(data, slot=OWL_SLOT, timeout=60)
@@ -263,7 +264,8 @@ class Service:
             if i <= len(have) and have[i - 1] == h:
                 total += int((self.state.get("gallery_sizes") or {}).get(h, 0))
                 continue
-            data, secs = gallery_gif(path, opts[0], opts[1] == "fit", opts[2], max_bytes=max_kb * 1024, tempo=opts[5])
+            data, secs = await asyncio.to_thread(gallery_gif, path, opts[0], opts[1] == "fit", opts[2],
+                                                 max_bytes=max_kb * 1024, tempo=opts[5])
             await self.device.send_gif(data, slot=i, timeout=180)
             total += len(data)
             self.state.setdefault("gallery_sizes", {})[h] = len(data)

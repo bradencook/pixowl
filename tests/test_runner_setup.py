@@ -1,3 +1,4 @@
+import pytest
 from glowl import config, lock, runner, setup
 from glowl.client import Client
 
@@ -42,3 +43,18 @@ def test_service_log_rotates_and_is_not_doubled(tmp_home, monkeypatch):
     hs = logging.getLogger().handlers
     assert any(isinstance(h, logging.handlers.RotatingFileHandler) and h.maxBytes > 0 for h in hs)
     assert not any(type(h) is logging.StreamHandler for h in hs)   # launchd already captures stderr
+
+
+def test_busy_service_is_not_reported_as_not_running():
+    """A service that accepted the connection but hasn't answered yet is busy, not missing."""
+    import socket
+    from glowl.client import Client, GlowlError
+    srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(8)
+    try:
+        c = Client(f"http://127.0.0.1:{srv.getsockname()[1]}")
+        with pytest.raises(GlowlError) as e:
+            c.request("GET", "/v1/status", timeout=0.3)
+        assert "busy" in str(e.value) and e.value.status == -1
+        assert c.reachable() is True          # don't spawn a second service
+    finally:
+        srv.close()

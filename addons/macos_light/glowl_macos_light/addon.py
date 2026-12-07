@@ -3,6 +3,7 @@ a manual `glowl brightness N` in auto mode teaches the curve. Anchors and the fa
 schedule are stored in the config under [addons.macos_light]."""
 from __future__ import annotations
 
+import asyncio
 import sys
 
 from glowl_macos_light import ambient
@@ -30,7 +31,7 @@ class MacLightAddon:
         if self._last is not None and now - self._last < INTERVAL:
             return
         self._last = now
-        level, _source, _reading = ambient.target(self.ctx.cfg)
+        level, _source, _reading = await asyncio.to_thread(ambient.target, self.ctx.cfg)  # sensor read can take 3 s
         await self.ctx.set_brightness(level)
 
     def on_manual_brightness(self, level: int) -> None:

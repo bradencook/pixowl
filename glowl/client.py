@@ -10,6 +10,9 @@ import urllib.error
 import urllib.request
 
 
+BUSY = "the glowl service is busy (still working on an earlier command); check `glowl status`"
+
+
 class GlowlError(Exception):
     def __init__(self, message: str, status: int = 0):
         super().__init__(message)
@@ -35,7 +38,13 @@ class Client:
             except Exception:
                 msg = str(e.reason)
             raise GlowlError(msg, e.code) from e
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        except TimeoutError as e:            # connected, but no answer in time: busy, not missing
+            raise GlowlError(BUSY, -1) from e
+        except urllib.error.URLError as e:
+            if isinstance(e.reason, TimeoutError):
+                raise GlowlError(BUSY, -1) from e
+            raise GlowlError("glowl service is not running", 0) from e
+        except ConnectionError as e:
             raise GlowlError("glowl service is not running", 0) from e
 
     def reachable(self) -> bool:

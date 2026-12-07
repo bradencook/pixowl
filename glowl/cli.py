@@ -188,7 +188,7 @@ def _dispatch(a, cfg) -> int:
     elif cmd == "emoji":
         c.request("POST", "/v1/overlay", {"op": "emoji", "text": a.emoji, "secs": a.secs})
     elif cmd == "show":
-        c.request("POST", "/v1/overlay", {"op": "show", "path": _files([a.file])[0], "fit": "fit" if a.fit else "crop",
+        c.request("POST", "/v1/overlay", timeout=180, body={"op": "show", "path": _files([a.file])[0], "fit": "fit" if a.fit else "crop",
                                           "knockout": a.knockout, "secs": a.secs})
     elif cmd == "effect":
         c.request("POST", "/v1/overlay", {"op": "effect", "name": a.name, "secs": a.secs})
@@ -217,7 +217,7 @@ def _dispatch(a, cfg) -> int:
             body.update(text=" ".join(a.args), color=_hex(a.color), rainbow=a.rainbow, anim=a.anim, speed=a.speed)
         elif a.kind == "clock" and a.style is not None:
             body["style"] = a.style
-        r = c.request("PUT", "/v1/mode", body)
+        r = c.request("PUT", "/v1/mode", body, timeout=3600)   # a gallery upload runs ~5 KB/s
         print(f"mode → {a.kind}" + ("" if r.get("applied", True) else " (saved; the panel isn't reachable right now)"))
         return 0
     elif cmd == "idle":

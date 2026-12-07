@@ -206,3 +206,24 @@ async def test_broken_pinned_file_does_not_wedge_the_loop(svc, tmp_path):
     await svc.tick(); await svc.tick()
     assert len(svc.device.calls) == n
     assert any("bad.gif" in w for w in svc.status()["warnings"])
+
+
+async def test_gallery_encoding_does_not_block_the_event_loop(svc, tmp_path, monkeypatch):
+    import time as _t
+    import glowl.service as s
+    real = s.gallery_gif
+    def slow(*a, **kw):
+        _t.sleep(0.3)
+        return real(*a, **kw)
+    monkeypatch.setattr(s, "gallery_gif", slow)
+    beats = []
+    async def heartbeat():
+        for _ in range(30):
+            beats.append(_t.monotonic()); await asyncio.sleep(0.03)
+    f = png(tmp_path / "a.png", (9, 9, 200))
+    hb = asyncio.create_task(heartbeat())
+    await asyncio.sleep(0.05)
+    await svc.set_mode({"kind": "gallery", "items": [f]})
+    await hb
+    gaps = [b - a for a, b in zip(beats, beats[1:])]
+    assert max(gaps) < 0.2 and svc.device.names().count("send_gif") >= 1   # loop kept running during the encode

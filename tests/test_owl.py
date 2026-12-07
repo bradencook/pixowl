@@ -49,3 +49,18 @@ def test_owl_has_big_ear_tufts():
     top = [(x, y) for y in range(3) for x in range(32) if front.getpixel((x, y)) != (0, 0, 0)]
     assert len(top) >= 10
     assert all(front.getpixel((x, 0)) == (0, 0, 0) for x in range(12, 20))  # gap between tufts
+
+
+def test_owl_no_lone_pixels_on_edges():
+    """Clean silhouette: no row whose lit run is a single pixel (e.g. the bottom of the curve)."""
+    for f in owl.owl_frames()[0]:
+        for y in range(32):
+            lit = [x for x in range(32) if f.getpixel((x, y)) != (0, 0, 0)]
+            if lit:
+                assert len(lit) >= 2, f"row {y} has a lone pixel"
+
+
+def test_owl_plumage_is_blue_so_the_beak_pops():
+    r, g, b = owl.OWL_PALETTE["head"]
+    br, bg, bb = owl.OWL_PALETTE["beak"]
+    assert b > r and b > g and br > bb

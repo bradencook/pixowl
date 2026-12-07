@@ -12,23 +12,23 @@ from PIL import Image
 from glowl.render import H, W
 from glowl.render.gif import gif_bytes
 
-OWL_PALETTE = {                 # bold and flat: few colours, strong light/dark contrast
-    "head": (216, 108, 28),
-    "head_mid": (168, 76, 16),
-    "head_dim": (118, 48, 8),
-    "speck": (96, 36, 4),
+OWL_PALETTE = {                 # bold and flat: blue plumage so the orange beak and yellow eyes pop
+    "head": (40, 110, 235),
+    "head_mid": (28, 76, 180),
+    "head_dim": (18, 48, 120),
+    "speck": (10, 26, 84),
     "chest": (255, 226, 168),
     "face": (255, 242, 206),
-    "ruff": (150, 56, 8),
-    "rim": (40, 12, 0),
+    "ruff": (16, 40, 120),
+    "rim": (4, 8, 30),
     "eye": (255, 206, 0),
     "pupil": (0, 0, 0),
     "glint": (255, 255, 255),
-    "lid": (190, 88, 20),
+    "lid": (52, 120, 230),
     "beak": (255, 84, 0),
-    "tuft": (190, 86, 20),
-    "tuft_dark": (96, 36, 4),
-    "back": (96, 36, 4),
+    "tuft": (48, 118, 240),
+    "tuft_dark": (14, 34, 104),
+    "back": (10, 26, 84),
 }
 P = OWL_PALETTE
 
@@ -100,7 +100,7 @@ def _draw_head(img, yaw: float, blink: bool = False, bob: int = 0):
     px = img.load()
     for y in range(H):
         hw = _half_width(y + 0.5 - bob)
-        if hw <= 0:
+        if hw < 1.5:                                # skip the curve's 1-pixel tip: cleaner outline
             continue
         for x in range(W):
             xn = (x + 0.5 - CX) / hw

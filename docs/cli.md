@@ -59,7 +59,9 @@ Attention layers (e.g. a Claude session that needs you) still break through a pi
 ## Config
 
 `~/.config/glowl/config.toml` (or `$XDG_CONFIG_HOME/glowl/config.toml`). The CLI writes it for
-you; hand edits take effect when the service restarts. State (gallery slots, status) lives in
+you. To hand-edit it, run `glowl service stop` first; otherwise the running service may save
+over your edits on its next setting change. If the file has a syntax error, glowl refuses to
+save anything until it's fixed, so your settings are never wiped. State (gallery slots, status) lives in
 `~/.local/state/glowl/`.
 
 ```toml

@@ -4,6 +4,7 @@ only when nothing is pinned."""
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from pixowl.screen import Layer
 from pixowl_claude import tiles
@@ -11,6 +12,8 @@ from pixowl_claude.keepawake import KeepAwake
 from pixowl_claude.sessions import Sessions, status_key
 from pixowl_claude.tint import tint_seq, tty_of, write_tty
 
+STATE_WORDS = {"thinking": "working", "attention": "needs you", "done": "just finished",
+               "ready": "finished", "error": "error", "idle": "idle"}
 DEFAULTS = {"keep_awake": True, "terminal_tint": False, "terminal_bg": "303446", "tint_strength": 0.14}
 
 
@@ -27,10 +30,12 @@ class ClaudeAddon:
         self.tinted: dict = {}
         self.cache: tuple | None = None
         self.colors_written: dict | None = None
+        self.last: list[dict] = []
 
     async def tick(self, now: float) -> None:
         cfg = self.ctx.cfg
         ss = self.sessions.load(now)
+        self.last = ss
         colors = {s["id"]: s["color"] for s in ss}
         if colors != self.colors_written:
             (self.ctx.state_dir / "colors.json").write_text(json.dumps(colors))
@@ -47,6 +52,13 @@ class ClaudeAddon:
         states = {s["view_state"] for s in ss}
         self.ctx.set_layer(Layer(self.name, str(hash(key)), self.cache[1], attention="attention" in states,
                                  active=bool(states & {"thinking", "attention", "done"}), priority=10))
+
+    def info(self) -> dict:
+        """What's on the panel for each open session (for `pixowl claude` / `pixowl status`)."""
+        return {"sessions": [{"project": Path(s.get("cwd") or "?").name or s.get("cwd"),
+                              "state": STATE_WORDS.get(s["view_state"], s["view_state"]),
+                              "tool": (s.get("tools") or [None])[-1] if s["view_state"] == "thinking" else None,
+                              "color": s.get("color")} for s in self.last]}
 
     def _tint(self, ss) -> None:
         cfg = self.ctx.cfg

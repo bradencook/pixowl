@@ -7,15 +7,18 @@ from pathlib import Path
 
 
 def register_cli(sub) -> None:
-    p = sub.add_parser("claude", help="Claude Code status add-on: install, uninstall, status, migrate",
+    p = sub.add_parser("claude", help="show your Claude Code sessions on the panel (and list them)",
                        description="Show Claude Code sessions on the panel.\n\n"
+                       "  (nothing)  show them: start the service if needed, unpin (back to auto)\n"
+                       "             and list each session and what the panel shows for it\n"
+                       "  status     list the sessions without changing what's on the panel\n"
                        "  install    add the hooks and the /pixowl skill to Claude Code\n"
                        "  uninstall  remove them\n"
                        "  status     are they installed?\n"
                        "  migrate    import settings from the old claude_pixel setup",
                        formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("action", choices=["install", "uninstall", "status", "migrate"], metavar="ACTION",
-                   help="install, uninstall, status or migrate")
+    p.add_argument("action", nargs="?", choices=["install", "uninstall", "status", "migrate"], metavar="ACTION",
+                   help="status, install, uninstall or migrate; leave out to show your sessions")
     p.add_argument("--from", dest="src", default=str(Path.home() / ".claude" / "pixel" / "config.json"),
                    help="migrate: the old claude_pixel config.json")
     p.add_argument("--dry-run", action="store_true", help="migrate: show what would change without saving")
@@ -30,9 +33,37 @@ def handle(a, cfg) -> int:
     elif a.action == "uninstall":
         install.uninstall()
         print("removed the Claude Code hooks and skill")
-    elif a.action == "status":
-        print(f"hooks installed: {install.is_installed()}")
+    elif a.action in (None, "status"):
+        return _show(a.action is None, cfg)
     else:
         from pixowl_claude.migrate import migrate
         print(json.dumps(migrate(Path(a.src).expanduser(), dry_run=a.dry_run), indent=2))
+    return 0
+
+
+def _show(unpin: bool, cfg) -> int:
+    from pixowl.cli import _client
+    from pixowl_claude import install
+    c = _client(cfg)
+    c.ensure_service()                          # starts the service if it isn't running
+    if unpin:
+        c.request("PUT", "/v1/mode", {"kind": "auto"})
+    st = c.request("GET", "/v1/status")
+    if not install.is_installed():
+        print("the Claude Code hooks aren't installed, so no sessions will show: pixowl claude install")
+    sessions = ((st.get("addon_info") or {}).get("claude") or {}).get("sessions") or []
+    if unpin:
+        print("showing Claude sessions (unpinned, back to auto)")
+    else:
+        pin = (st.get("pinned") or {}).get("kind", "auto")
+        print(f"on the panel: {st.get('showing') or '-'}"
+              + (f" — {pin} is pinned; pixowl claude to show sessions" if pin != "auto" else ""))
+    if not sessions:
+        print("no open Claude Code sessions")
+    wp = max((len(s["project"]) for s in sessions), default=0)
+    rows = [(s["project"], s["state"] + (f" ({s['tool']})" if s.get("tool") else ""), s.get("color") or "")
+            for s in sessions]
+    ws = max((len(r[1]) for r in rows), default=0)
+    for project, state, color in rows:
+        print(f"  {project:<{wp}}  {state:<{ws}}  {color}".rstrip())
     return 0

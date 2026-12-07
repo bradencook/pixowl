@@ -62,6 +62,16 @@ Attention layers (e.g. a Claude session that needs you) still break through a pi
 | `pixowl on` / `pixowl off` | LEDs on/off. Off stays off (add-ons, idle screens and reconnects won't wake it, and it survives a restart) until `pixowl on` or a display command you run. Nothing is lost. |
 | `pixowl preview owl\|clock\|EFFECT OUT.png` | Render a contact sheet without a panel. |
 
+## Claude Code add-on
+
+| Command | Notes |
+|---|---|
+| `pixowl claude` | Show your sessions: starts the service if needed, unpins (back to auto) and lists each session with what the panel shows for it. |
+| `pixowl claude status` | List the sessions without changing the panel. |
+| `pixowl claude install` / `uninstall` | Add or remove the Claude Code hooks and the `/pixowl` skill. |
+
+With no add-on screens (no sessions, or the add-on not installed), auto mode goes straight to the idle screen.
+
 ## The service
 
 | Command | Notes |

@@ -581,6 +581,18 @@ class Service:
             pass
 
     # ------------------------------------------------------------------ status
+    def _addon_info(self) -> dict:
+        """Add-ons may describe what they're sending (an optional `info()` returning JSON-able
+        data); `pixowl status` and add-on CLIs show it."""
+        out = {}
+        for a in self.addons:
+            if hasattr(a, "info"):
+                try:
+                    out[getattr(a, "name", "?")] = a.info()
+                except Exception as e:      # never let an add-on break status
+                    out[getattr(a, "name", "?")] = {"error": str(e)}
+        return out
+
     def _showing(self) -> str:
         """What's on the panel, in words, for `pixowl status`."""
         sc = self.screen
@@ -609,6 +621,7 @@ class Service:
             "connected": bool(self.device.connected), "paused": self.paused,
             "screen": self.screen.kind if self.screen else None,
             "showing": self._showing(),
+            "addon_info": self._addon_info(),
             "pinned": self.cfg.get("pinned") or {"kind": "auto"}, "idle": d.get("idle"),
             "power": "off" if self.leds_off else "on",
             "idle_after_min": float(d.get("idle_after_min", 10)),

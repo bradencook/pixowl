@@ -30,6 +30,7 @@ class Addon(Protocol):
     async def tick(self, now: float) -> None: ...      # called ~4x a second; keep it fast
     async def stop(self) -> None: ...
     # optional: def on_manual_brightness(self, level: int) -> None
+    # optional: def info(self) -> dict      # JSON-able; shown under addon_info in /v1/status
 ```
 
 `AddonContext` is the whole public API:

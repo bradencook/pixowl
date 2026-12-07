@@ -180,6 +180,25 @@ def bang(w, h, k):
     return _down(_glow(big, SS), w, h)
 
 
+def bang_px(w, h, k):
+    """Exclamation mark for small grid tiles, placed pixel by pixel. The smooth version
+    (supersampled and glowing) smudges at ~10 px: the bar drifts off-centre and the dot
+    runs into it. Here: a solid bar, a one-row gap and a square dot, centred, inside the
+    tile's 1 px border."""
+    img = Image.new("RGB", (w, h))
+    d = ImageDraw.Draw(img)
+    bw = 2 if w % 2 == 0 else (3 if w >= 13 else 1)
+    x0 = (w - bw) // 2
+    col = sc(AMBER, k)
+    dot_bot = h - 4                              # border/stripe row, one clear row, then the dot
+    dot_top = dot_bot - bw + 1
+    top = 2 if h < 14 else 3
+    bar_bot = max(top, dot_top - 2)
+    d.rectangle((x0, top, x0 + bw - 1, bar_bot), fill=col)
+    d.rectangle((x0, dot_top, x0 + bw - 1, dot_bot), fill=col)
+    return img
+
+
 def burst(w, h, f, n=NF, seed=7, color=GREEN):
     """Particles exploding from centre + expanding ring, over n frames."""
     img = Image.new("RGB", (w * SS, h * SS))
@@ -227,7 +246,7 @@ def tile_frames(sess: dict, w: int, h: int, full: bool) -> list[Image.Image]:
                 img.paste(spark(w, h - 1, f), (0, 0))
         elif state == "attention":
             k = 0.45 + 0.55 * wave(f, NF // 2)
-            img.paste(bang(w, h, k), (0, 0))
+            img.paste(bang(w, h, k) if full else bang_px(w, h, k), (0, 0))
             marching_border(img, f, AMBER)
         elif state == "done":
             # full-screen: burst into a self-drawing check; tile: burst only

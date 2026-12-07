@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("pixowl_claude")
-from pixowl_claude import hook, install                      # noqa: E402
+from pixowl_claude import hook, install, tiles               # noqa: E402
 from pixowl_claude.addon import ClaudeAddon                   # noqa: E402
 
 from pixowl import addons, config, paths                     # noqa: E402
@@ -127,3 +127,72 @@ def test_install_replaces_hooks_and_skill_from_the_old_glowl_name(tmp_path, tmp_
     stop = json.dumps(json.loads(settings.read_text())["hooks"]["Stop"])
     assert ("gl" + "owl_claude") not in stop and stop.count("pixowl_claude.hook") == 1
     assert not (tmp_path / "skills" / ("gl" + "owl")).exists()
+
+
+@pytest.mark.parametrize("w,h", [(10, 16), (10, 15), (15, 16), (15, 15), (10, 10)])
+def test_attention_tile_bang_is_crisp_and_centred(w, h):
+    """The ! in a grid tile: a straight bar and a separate dot, centred, no smudges."""
+    frame = tiles.tile_frames({"state": "attention", "id": "a", "cwd": "/x"}, w, h, full=False)[4]
+    inner = [(x, y) for y in range(1, h - 1) for x in range(1, w - 1) if sum(frame.getpixel((x, y))) > 40]
+    xs = sorted({x for x, _ in inner})
+    assert xs and xs[0] + xs[-1] == w - 1, f"not centred: columns {xs}"
+    rows = sorted({y for _, y in inner})
+    gaps = [b for a, b in zip(rows, rows[1:]) if b - a > 1]
+    assert len(gaps) == 1, f"expected bar, gap, dot; lit rows {rows}"
+    lit = {frame.getpixel(p) for p in inner}
+    assert len(lit) == 1, "one solid colour: no glow halo"
+
+
+async def test_addon_reports_its_sessions_in_service_status(tmp_home):
+    hook.handle(ev("UserPromptSubmit", cwd="/code/shop"), now=time.time())
+    hook.handle(ev("PreToolUse", cwd="/code/shop", tool_name="Bash"), now=time.time())
+    p = paths.state_dir() / "claude" / "sessions" / "s1.json"
+    s = json.loads(p.read_text()); s["pid"] = os.getpid(); p.write_text(json.dumps(s))
+    a = ClaudeAddon()
+    svc = Service(config.load_config(), {}, FakeDevice(), addons=[a])
+    await addons.start_addons(svc)
+    await a.tick(time.time())
+    info = svc.status()["addon_info"]["claude"]
+    assert info["sessions"] == [{"project": "shop", "state": "working", "tool": "Bash",
+                                 "color": info["sessions"][0]["color"]}]
+
+
+def _cli_status(monkeypatch, status):
+    from pixowl.client import Client
+    sent = []
+    monkeypatch.setattr(Client, "ensure_service", lambda self, timeout=5: sent.append("ensure"))
+    monkeypatch.setattr(Client, "request", lambda self, m, path, body=None, timeout=20:
+                        sent.append((m, path, body)) or status)
+    return sent
+
+
+ST = {"pinned": {"kind": "auto"}, "showing": "claude (add-on screen)", "addon_info": {"claude": {"sessions": [
+    {"project": "shop", "state": "needs you", "tool": None, "color": "red"},
+    {"project": "pixowl", "state": "working", "tool": "Edit", "color": None}]}}}
+
+
+def test_pixowl_claude_alone_shows_the_sessions_and_unpins(tmp_home, monkeypatch, capsys):
+    from pixowl import cli
+    monkeypatch.setattr(install, "is_installed", lambda: True)
+    sent = _cli_status(monkeypatch, ST)
+    assert cli.main(["claude"]) == 0
+    assert "ensure" in sent and ("PUT", "/v1/mode", {"kind": "auto"}) in sent
+    out = capsys.readouterr().out
+    assert "shop" in out and "needs you" in out and "pixowl" in out and "working (Edit)" in out
+
+
+def test_pixowl_claude_status_lists_without_unpinning(tmp_home, monkeypatch, capsys):
+    from pixowl import cli
+    monkeypatch.setattr(install, "is_installed", lambda: True)
+    sent = _cli_status(monkeypatch, ST)
+    assert cli.main(["claude", "status"]) == 0
+    assert not [c for c in sent if c != "ensure" and c[0] == "PUT"]
+    assert "needs you" in capsys.readouterr().out
+
+
+def test_pixowl_claude_says_when_hooks_are_missing(tmp_home, monkeypatch, capsys):
+    from pixowl import cli
+    monkeypatch.setattr(install, "is_installed", lambda: False)
+    _cli_status(monkeypatch, {**ST, "addon_info": {"claude": {"sessions": []}}})
+    cli.main(["claude", "status"])
+    assert "pixowl claude install" in capsys.readouterr().out

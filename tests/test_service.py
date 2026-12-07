@@ -141,3 +141,13 @@ async def test_owl_reuploads_when_owl_slot_moves(svc):
     svc.state["owl_hash"] = hashlib.sha1(owl.owl_gif()).hexdigest()[:16]  # hash from the slot-31 era
     await svc.tick()
     assert [c for c in svc.device.calls if c[0] == "send_gif" and c[1][1] == OWL_SLOT]
+
+
+async def test_paused_service_never_reconnects(svc):
+    """Pause hands Bluetooth to someone else: add-ons (e.g. auto-brightness) must not grab it back."""
+    await svc.device.connect()
+    await svc.pause()
+    await svc.apply_brightness(40)
+    assert await svc._ensure_connected() is False
+    await svc.tick()
+    assert not svc.device.connected

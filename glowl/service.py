@@ -71,6 +71,8 @@ class Service:
         self.last_key = None
 
     async def _ensure_connected(self) -> bool:
+        if self.paused:                      # Bluetooth belongs to someone else until resume
+            return False
         if self.device.connected:
             return True
         now = self.clock()

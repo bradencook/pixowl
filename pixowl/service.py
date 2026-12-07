@@ -25,7 +25,7 @@ from pixowl.screen import Layer, Overlay, Screen, ScreenState, decide
 
 log = logging.getLogger("pixowl.service")
 
-MODE_KINDS = ("auto", "clock", "gallery", "show", "playlist", "effect", "say", "emoji")
+MODE_KINDS = ("auto", "clock", "gallery", "show", "playlist", "effect", "say", "emoji", "owl")
 OVERLAY_OPS = ("say", "emoji", "show", "effect", "clock")
 IDLE_KINDS = ("owl", "clock", "gallery")
 CONNECT_TIMEOUT = 15
@@ -212,8 +212,10 @@ class Service:
         elif kind == "playlist":
             path = self._playlist_item(pin, self.clock())
             await self.draw("show", {"path": path, "fit": pin.get("fit"), "knockout": pin.get("knockout")})
+        elif kind == "owl":
+            await self.show_idle("owl")
         else:
-            await self.draw("emoji" if kind == "emoji" else kind, pin)
+            await self.draw(kind, pin)
 
     def _playlist_item(self, pin: dict, now: float) -> str:
         items = pin.get("items") or []
@@ -371,10 +373,22 @@ class Service:
             self.screen, self.last_key = screen, self._key(screen, now)
         return True
 
-    def set_idle(self, kind: str) -> None:
-        if kind not in IDLE_KINDS:
+    def set_idle(self, kind: str | None = None, after_min: float | None = None) -> None:
+        """Choose the idle screen and/or how many minutes after the last activity it takes over."""
+        if kind is None and after_min is None:
+            raise ValueError("give an idle screen (owl, clock, gallery) and/or after_min")
+        if kind is not None and kind not in IDLE_KINDS:
             raise ValueError(f"idle must be one of {', '.join(IDLE_KINDS)}")
-        self.cfg["display"]["idle"] = kind
+        if after_min is not None:
+            try:
+                after_min = float(after_min)
+            except (TypeError, ValueError):
+                raise ValueError("after_min must be a number of minutes") from None
+            if not 0 <= after_min <= 24 * 60:
+                raise ValueError("after_min must be 0-1440 minutes")
+            self.cfg["display"]["idle_after_min"] = after_min
+        if kind is not None:
+            self.cfg["display"]["idle"] = kind
         cfgmod.save_config(self.cfg)
         self.last_key = None
 
@@ -468,6 +482,7 @@ class Service:
             "connected": bool(self.device.connected), "paused": self.paused,
             "screen": self.screen.kind if self.screen else None,
             "pinned": self.cfg.get("pinned") or {"kind": "auto"}, "idle": d.get("idle"),
+            "idle_after_min": float(d.get("idle_after_min", 10)),
             "clock_style": d.get("clock_style"),
             "brightness": d.get("_current_brightness", d.get("brightness")),
             "brightness_mode": d.get("brightness_mode"),

@@ -143,10 +143,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--style", type=_style, metavar="0-8|custom", help=style_help)
     p.add_argument("--secs", type=float, default=15, help=KEEP)
 
-    kinds = ["auto", "clock", "gallery", "show", "playlist", "effect", "say", "emoji"]
+    kinds = ["auto", "owl", "clock", "gallery", "show", "playlist", "effect", "say", "emoji"]
     p = _cmd(sub, "mode", "pin what the panel shows until changed",
              "Pin something so it stays up. With no KIND, print what's pinned.\n\n"
              "  auto       default: add-on screens (e.g. Claude sessions) when active, idle screen otherwise\n"
+             "  owl        the owl, right now\n"
              "  clock      a clock (--style)\n"
              "  show       one image or GIF: pixowl mode show FILE\n"
              "  gallery    up to 29 images saved ON the panel; it rotates them itself, even with\n"
@@ -159,6 +160,7 @@ def build_parser() -> argparse.ArgumentParser:
              "Attention screens (e.g. a Claude session that needs you) still break through.",
              "  pixowl mode gallery ~/Pictures/pixel/ --every 30 --knockout\n"
              "  pixowl mode gallery new.gif --add\n"
+             "  pixowl mode owl\n"
              "  pixowl mode effect fire\n"
              "  pixowl mode auto                     back to normal")
     p.add_argument("kind", nargs="?", choices=kinds, metavar="KIND", help="one of: " + ", ".join(kinds))
@@ -173,12 +175,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--style", type=_style, metavar="0-8|custom", help="clock: " + style_help)
     text_opts(p)
 
-    p = _cmd(sub, "idle", "what shows when nothing is happening: owl, clock or gallery",
-             "Choose the idle screen, shown after display.idle_after_min minutes of nothing going on.\n"
-             "With no KIND, print the current choice. gallery needs a saved gallery (pixowl mode gallery).",
-             "  pixowl idle owl\n  pixowl idle")
+    p = _cmd(sub, "idle", "what shows when nothing is happening, and after how long",
+             "In auto mode, add-on screens (e.g. a Claude session) stay up while they're active and for\n"
+             "--after minutes after that; then the idle screen takes over. With no arguments, print both.\n"
+             "gallery needs a saved gallery (pixowl mode gallery). To show the owl right now: pixowl mode owl",
+             "  pixowl idle owl\n  pixowl idle owl --after 5\n"
+             "  pixowl idle --after 0      straight to the idle screen when a session ends\n  pixowl idle")
     p.add_argument("kind", nargs="?", choices=["owl", "clock", "gallery"], metavar="KIND",
                    help="owl, clock or gallery")
+    p.add_argument("--after", type=float, metavar="MIN",
+                   help="minutes of nothing going on before the idle screen shows; 0 = right away (default: 10)")
     p = _cmd(sub, "clock-style", "default clock face: 0-8 (built in) or custom",
              "Set the clock face used when no --style is given. With no STYLE, print it.\n"
              "0-8 are drawn by the panel; custom is pixowl's own face, re-sent every 10 minutes.\n"
@@ -229,7 +235,7 @@ def _print_status(st: dict) -> None:
         + (" (paused)" if st.get("paused") else ""),
         f"showing    {st.get('screen') or '-'}",
         f"pinned     {pin.get('kind', 'auto')}",
-        f"idle       {st.get('idle')}",
+        f"idle       {st.get('idle')} after {st.get('idle_after_min', 10):g} min",
         f"brightness {st.get('brightness')} ({st.get('brightness_mode', 'manual')})",
     ]
     if st.get("gallery_count"):
@@ -336,10 +342,14 @@ def _dispatch(a, cfg) -> int:
         print(f"mode → {a.kind}" + ("" if r.get("applied", True) else " (saved; the panel isn't reachable right now)"))
         return 0
     elif cmd == "idle":
-        if not a.kind:
-            print(c.request("GET", "/v1/status").get("idle"))
+        if not a.kind and a.after is None:
+            st = c.request("GET", "/v1/status")
+            print(f"{st.get('idle')} after {st.get('idle_after_min', 10):g} min")
             return 0
-        c.request("PUT", "/v1/idle", {"kind": a.kind})
+        body = {"kind": a.kind} if a.kind else {}
+        if a.after is not None:
+            body["after_min"] = a.after
+        c.request("PUT", "/v1/idle", body)
     elif cmd == "clock-style":
         if a.style is None:
             print(c.request("GET", "/v1/status").get("clock_style"))

@@ -168,7 +168,8 @@ def create_app(service: Service, token: str = "") -> web.Application:
 
     @r.put("/v1/idle")
     async def idle(request):
-        service.set_idle((await _body(request)).get("kind"))
+        b = await _body(request)
+        service.set_idle(b.get("kind"), b.get("after_min"))
         return web.json_response({"ok": True})
 
     @r.put("/v1/clock-style")

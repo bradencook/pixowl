@@ -29,6 +29,7 @@ Every command explains its options, names and defaults: `pixowl COMMAND --help`.
 
 | Command | Notes |
 |---|---|
+| `pixowl mode owl` | The owl, right now. |
 | `pixowl mode auto` | Default: add-on layers (e.g. Claude sessions) when active, idle screen otherwise. |
 | `pixowl mode clock [--style 0-8\|custom]` | |
 | `pixowl mode show FILE [--fit] [--knockout]` | The file is copied, so moving the original is fine. |
@@ -44,7 +45,7 @@ Attention layers (e.g. a Claude session that needs you) still break through a pi
 
 | Command | Notes |
 |---|---|
-| `pixowl idle [owl\|clock\|gallery]` | Shown when nothing is active for `display.idle_after_min` minutes. `gallery` needs a gallery to have been saved; otherwise the clock shows. |
+| `pixowl idle [owl\|clock\|gallery] [--after MIN]` | Shown when nothing is active for `--after` minutes (default 10, `0` = right away; stored as `display.idle_after_min`). `gallery` needs a gallery to have been saved; otherwise the clock shows. |
 | `pixowl clock-style [0-8\|custom]` | Default face for clocks. `custom` is pixowl's own face, re-sent every 10 minutes. |
 | `pixowl brightness [0-100\|auto\|manual]` | `auto` needs a brightness add-on (e.g. `macos_light`). |
 | `pixowl on` / `pixowl off` | LEDs on/off. Nothing is lost. |

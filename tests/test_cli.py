@@ -163,3 +163,18 @@ def test_secs_zero_pins_instead_of_timing_out(calls, tmp_path):
 def test_mode_emoji(calls):
     cli.main(["mode", "emoji", "🦉"])
     assert calls[-1] == ("PUT", "/v1/mode", {"kind": "emoji", "text": "🦉"})
+
+
+def test_idle_after(calls, capsys):
+    assert cli.main(["idle", "owl", "--after", "5"]) == 0
+    assert calls[-1] == ("PUT", "/v1/idle", {"kind": "owl", "after_min": 5.0})
+    assert cli.main(["idle", "--after", "0"]) == 0
+    assert calls[-1] == ("PUT", "/v1/idle", {"after_min": 0.0})
+    capsys.readouterr()
+    cli.main(["idle"])
+    assert capsys.readouterr().out.strip() == "owl after 10 min"
+
+
+def test_mode_owl(calls):
+    cli.main(["mode", "owl"])
+    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "owl"})

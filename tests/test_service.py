@@ -274,3 +274,22 @@ async def test_addon_error_clears_once_it_works_again(svc):
     f.fail = False
     await svc.tick()
     assert "flaky" not in svc.addon_errors
+
+
+async def test_mode_owl_plays_the_owl_slot_even_with_a_session_up(svc):
+    svc.layers["claude"] = Layer("claude", "k1", b"GIF89a")
+    assert await svc.set_mode({"kind": "owl"})
+    assert svc.device.calls[-1] == ("play_slots", ([OWL_SLOT],))
+    assert svc.screen.kind == "pinned"
+
+
+async def test_idle_timeout_can_be_changed_and_applies_now(svc):
+    svc.set_idle(after_min=0)
+    assert svc.cfg["display"]["idle_after_min"] == 0 and svc.cfg["display"]["idle"] == "owl"
+    svc.set_idle("clock", after_min=2.5)
+    assert svc.cfg["display"]["idle_after_min"] == 2.5 and svc.cfg["display"]["idle"] == "clock"
+    assert svc.status()["idle_after_min"] == 2.5
+    with pytest.raises(ValueError):
+        svc.set_idle(after_min=-1)
+    with pytest.raises(ValueError):
+        svc.set_idle()

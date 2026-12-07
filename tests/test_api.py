@@ -134,3 +134,10 @@ async def test_same_origin_page_is_allowed(aiohttp_client, svc):
     origin = f"http://{c.host}:{c.port}"
     r = await c.post("/v1/overlay", json={"op": "say", "text": "hi"}, headers={"Origin": origin})
     assert r.status == 200
+
+
+async def test_idle_route_takes_a_timeout(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    assert (await c.put("/v1/idle", json={"after_min": 3})).status == 200
+    assert svc.cfg["display"]["idle_after_min"] == 3
+    assert (await c.put("/v1/idle", json={"after_min": "soon"})).status == 400

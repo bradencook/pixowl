@@ -71,12 +71,13 @@ first draw.
 {"kind": "effect", "name": "plasma"}
 {"kind": "say", "text": "OPEN", "color": "28e678"}
 {"kind": "emoji", "text": "🦉"}
+{"kind": "owl"}
 ```
 Returns `{"ok": true, "applied": true}`. `applied` is `false` when the mode was saved but the
 panel was unreachable. It is applied on reconnect.
 
 ### `PUT /v1/idle`
-`{"kind": "owl" | "clock" | "gallery"}`
+`{"kind": "owl" | "clock" | "gallery", "after_min": 10}`. Either key may be left out; `after_min` is 0-1440.
 
 ### `PUT /v1/clock-style`
 `{"style": 0-8 | "custom"}`

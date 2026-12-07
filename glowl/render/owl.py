@@ -24,7 +24,6 @@ OWL_PALETTE = {                 # bold and flat: blue plumage so the orange beak
     "eye": (255, 206, 0),
     "pupil": (0, 0, 0),
     "glint": (255, 255, 255),
-    "lid": (52, 120, 230),
     "beak": (255, 84, 0),
     "tuft": (48, 118, 240),
     "tuft_dark": (14, 34, 104),
@@ -60,8 +59,9 @@ def _surface(u: float, y: float, blink: bool):
         du, dy = u - side * EYE_U, y - EYE_Y
         d = math.hypot(du, dy)
         if d <= EYE_R:
-            if blink:
-                return "rim" if abs(dy) < 0.6 else "lid"
+            if blink:                                       # closed: pale lid, curved lash line ︶
+                lash = 0.9 - (du * du) / (EYE_R * 1.9)
+                return "rim" if abs(dy - lash) < 0.6 and abs(du) < EYE_R - 0.4 else "face"
             if math.hypot(du + 1.4 * side * 0 + 1.3, dy + 1.4) < 0.8:
                 return "glint"
             if d <= PUPIL_R:

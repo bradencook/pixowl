@@ -71,3 +71,15 @@ def test_owl_neck_runs_straight_off_the_bottom():
     front = owl.owl_frames()[0][0]
     widths = [sum(front.getpixel((x, y)) != (0, 0, 0) for x in range(32)) for y in range(27, 32)]
     assert widths[-1] >= 16 and len(set(widths)) == 1
+
+
+def test_owl_blink_is_closed_lids_not_plumage():
+    """A blink shows pale closed lids with a dark lash line, never plumage-coloured holes."""
+    frames, _ = owl.owl_frames()
+    front, blink = frames[0], frames[1]
+    eye = owl.OWL_PALETTE["eye"]
+    assert eye not in _all(blink)
+    ex, ey = 9, 16                                       # inside the left eye
+    region = [blink.getpixel((x, y)) for y in range(ey - 3, ey + 4) for x in range(ex - 3, ex + 4)]
+    assert owl.OWL_PALETTE["face"] in region and owl.OWL_PALETTE["rim"] in region
+    assert owl.OWL_PALETTE["head"] not in region and "lid" not in owl.OWL_PALETTE

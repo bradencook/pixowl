@@ -1,0 +1,33 @@
+from glowl import config, lock, runner, setup
+from glowl.client import Client
+
+
+def test_run_service_refuses_second_instance(tmp_home, capsys):
+    held = lock.single_instance()
+    try:
+        assert runner.run_service() == 1
+        assert "already running" in capsys.readouterr().err
+    finally:
+        held.release()
+
+
+def test_setup_saves_chosen_panel(tmp_home, monkeypatch, capsys):
+    async def fake_scan(timeout=8):
+        return [("AA-1", "LED_BLE_1"), ("BB-2", "LED_BLE_2")]
+    monkeypatch.setattr(setup, "scan", fake_scan)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "2")
+    sent = []
+    monkeypatch.setattr(Client, "ensure_service", lambda self, timeout=5: None)
+    monkeypatch.setattr(Client, "reachable", lambda self: False)
+    monkeypatch.setattr(Client, "request", lambda self, m, p, b=None, timeout=20: sent.append((m, p, b)) or {})
+    assert setup.run_setup(config.load_config(), Client()) == 0
+    assert config.load_config()["device"]["address"] == "BB-2"
+    assert sent[-1][1] == "/v1/overlay"
+
+
+def test_setup_no_panels(tmp_home, monkeypatch, capsys):
+    async def fake_scan(timeout=8):
+        return []
+    monkeypatch.setattr(setup, "scan", fake_scan)
+    assert setup.run_setup(config.load_config(), Client()) == 1
+    assert "No panels found" in capsys.readouterr().err

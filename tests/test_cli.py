@@ -1,0 +1,75 @@
+import pytest
+
+from glowl import cli
+from glowl.client import Client, GlowlError
+
+
+class Log(list):
+    fake = None
+
+
+@pytest.fixture
+def calls(tmp_home, monkeypatch):
+    log = Log()
+
+    def fake_request(self, method, path, body=None, timeout=20):
+        log.append((method, path, body))
+        if getattr(fake_request, "fail", None):
+            raise fake_request.fail
+        return {"ok": True, "applied": True, "connected": True, "paused": False, "pinned": {"kind": "auto"},
+                "idle": "owl", "error": "", "warnings": [], "addons": {}, "screen": "idle", "brightness": 20}
+
+    monkeypatch.setattr(Client, "request", fake_request)
+    monkeypatch.setattr(Client, "ensure_service", lambda self, timeout=5: None)
+    log.fake = fake_request
+    return log
+
+
+def test_say_builds_overlay_request(calls):
+    assert cli.main(["say", "hello", "--color", "#28e678", "--secs", "4"]) == 0
+    m, path, body = calls[-1]
+    assert (m, path) == ("POST", "/v1/overlay")
+    assert body == {"op": "say", "text": "hello", "color": "28e678", "rainbow": 0, "anim": "scroll_left",
+                    "speed": 75, "secs": 4.0}
+
+
+def test_mode_gallery_sends_absolute_paths(calls, tmp_path, monkeypatch):
+    (tmp_path / "a.gif").write_bytes(b"x"); (tmp_path / "b.png").write_bytes(b"x")
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["mode", "gallery", "a.gif", ".", "--every", "20", "--knockout", "--tempo", "0.6"]) == 0
+    m, path, body = calls[-1]
+    assert (m, path) == ("PUT", "/v1/mode")
+    assert body["kind"] == "gallery" and body["every"] == 20 and body["knockout"] is True and body["tempo"] == 0.6
+    assert body["items"][0] == str(tmp_path / "a.gif")
+    assert all(p.startswith("/") for p in body["items"]) and len(body["items"]) == 3
+
+
+def test_paused_message_and_exit_code(calls, capsys):
+    calls.fake.fail = GlowlError("paused", 409)
+    assert cli.main(["say", "hi"]) == 1
+    assert "glowl is paused" in capsys.readouterr().err
+
+
+def test_unreachable_message_and_exit_code(calls, capsys):
+    calls.fake.fail = GlowlError("panel not reachable", 503)
+    assert cli.main(["on"]) == 1
+    assert "panel not reachable" in capsys.readouterr().err
+
+
+def test_help_lists_commands(capsys):
+    with pytest.raises(SystemExit) as e:
+        cli.main(["--help"])
+    assert e.value.code == 0
+    out = capsys.readouterr().out
+    assert "setup" in out and "mode" in out and "idle" in out
+
+
+def test_idle_and_clock_style(calls):
+    assert cli.main(["idle", "gallery"]) == 0 and calls[-1] == ("PUT", "/v1/idle", {"kind": "gallery"})
+    assert cli.main(["clock-style", "custom"]) == 0 and calls[-1] == ("PUT", "/v1/clock-style", {"style": "custom"})
+    assert cli.main(["clock-style", "3"]) == 0 and calls[-1][2] == {"style": 3}
+
+
+def test_brightness_variants(calls):
+    cli.main(["brightness", "auto"]); assert calls[-1][2] == {"mode": "auto"}
+    cli.main(["brightness", "7"]); assert calls[-1][2] == {"level": 7}

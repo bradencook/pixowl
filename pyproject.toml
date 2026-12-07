@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "glowl"
+version = "0.1.0"
+description = "Bring an iPixel 32x32 Bluetooth LED panel to life: messages, GIF galleries, clocks, and a friendly owl."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "Braden Cook" }]
+dependencies = [
+    "pypixelcolor==0.5.0",
+    "Pillow>=10",
+    "aiohttp>=3.9",
+    "tomli-w>=1.0",
+    "filelock>=3.12",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-aiohttp>=1.0"]
+
+[project.scripts]
+glowl = "glowl.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["glowl"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

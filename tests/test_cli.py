@@ -178,3 +178,9 @@ def test_idle_after(calls, capsys):
 def test_mode_owl(calls):
     cli.main(["mode", "owl"])
     assert calls[-1] == ("PUT", "/v1/mode", {"kind": "owl"})
+
+
+def test_mode_gallery_with_no_files_asks_for_the_saved_one(calls):
+    assert cli.main(["mode", "gallery"]) == 0
+    m, path, body = calls[-1]
+    assert (m, path, body["kind"], body["items"]) == ("PUT", "/v1/mode", "gallery", [])

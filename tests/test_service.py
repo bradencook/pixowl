@@ -293,3 +293,20 @@ async def test_idle_timeout_can_be_changed_and_applies_now(svc):
         svc.set_idle(after_min=-1)
     with pytest.raises(ValueError):
         svc.set_idle()
+
+
+async def test_gallery_with_no_files_replays_what_is_on_the_panel(svc, tmp_path):
+    files = [png(tmp_path / f"{i}.png", (40 * i, 10, 10)) for i in range(1, 4)]
+    await svc.set_mode({"kind": "gallery", "items": files, "every": 30})
+    await svc.set_mode({"kind": "owl"})
+    n = len(svc.device.calls)
+    assert await svc.set_mode({"kind": "gallery"})
+    after = svc.device.calls[n:]
+    assert ("play_slots", ([1, 2, 3],)) in after
+    assert not [c for c in after if c[0] in ("send_gif", "delete_slot")], "replaying must not touch the slots"
+    assert {1, 2, 3} <= set(svc.device.slots)
+
+
+async def test_gallery_with_no_files_and_nothing_saved_explains(svc):
+    with pytest.raises(ValueError, match="no gallery"):
+        await svc.set_mode({"kind": "gallery", "items": []})

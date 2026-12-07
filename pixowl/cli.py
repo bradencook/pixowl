@@ -151,7 +151,8 @@ def build_parser() -> argparse.ArgumentParser:
              "  clock      a clock (--style)\n"
              "  show       one image or GIF: pixowl mode show FILE\n"
              "  gallery    up to 29 images saved ON the panel; it rotates them itself, even with\n"
-             "             the computer asleep or the panel unplugged and replugged\n"
+             "             the computer asleep or the panel unplugged and replugged.\n"
+             "             With no files, play the gallery that's already on the panel\n"
              "  playlist   any number of images, rotated by this computer (it must stay awake)\n"
              "  effect     one of: " + ", ".join(effects) + "\n"
              "  say        a message: pixowl mode say TEXT (text options as in `pixowl say`)\n"
@@ -159,6 +160,7 @@ def build_parser() -> argparse.ArgumentParser:
              "Quick commands with --secs 0 (say, emoji, show, effect, clock) do the same as pinning.\n"
              "Attention screens (e.g. a Claude session that needs you) still break through.",
              "  pixowl mode gallery ~/Pictures/pixel/ --every 30 --knockout\n"
+             "  pixowl mode gallery                  play the gallery already on the panel\n"
              "  pixowl mode gallery new.gif --add\n"
              "  pixowl mode owl\n"
              "  pixowl mode effect fire\n"

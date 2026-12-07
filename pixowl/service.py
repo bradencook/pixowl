@@ -207,7 +207,9 @@ class Service:
 
     async def draw_pinned(self, pin: dict) -> None:
         kind = pin["kind"]
-        if kind == "gallery":
+        if kind == "gallery" and pin.get("saved"):
+            await self.show_idle("gallery")                  # play what's on the panel, touch nothing
+        elif kind == "gallery":
             await self.sync_gallery(pin)
         elif kind == "playlist":
             path = self._playlist_item(pin, self.clock())
@@ -216,6 +218,19 @@ class Service:
             await self.show_idle("owl")
         else:
             await self.draw(kind, pin)
+
+    def _saved_gallery(self) -> dict:
+        """`mode gallery` with no files: the gallery already on the panel. Re-pin the last gallery
+        when its files are still here (so --add keeps working); otherwise just play the saved slots,
+        never sync an empty list (that would delete them)."""
+        if not int(self.state.get("gallery_count") or 0):
+            raise ValueError("no gallery saved on the panel yet; give it some images: "
+                             "pixowl mode gallery FILES/FOLDERS")
+        last = self.state.get("gallery_pin") or {}
+        items = last.get("items") or []
+        if len(items) == int(self.state["gallery_count"]) and all(Path(p).exists() for p in items):
+            return dict(last)
+        return {"kind": "gallery", "saved": True}
 
     def _playlist_item(self, pin: dict, now: float) -> str:
         items = pin.get("items") or []
@@ -330,7 +345,9 @@ class Service:
         kind = mode.get("kind", "auto")
         if kind not in MODE_KINDS:
             raise ValueError(f"mode must be one of {', '.join(MODE_KINDS)}")
-        if kind in ("gallery", "playlist"):
+        if kind == "gallery" and not mode.get("items") and not mode.get("add"):
+            mode = self._saved_gallery()
+        elif kind in ("gallery", "playlist"):
             items = list(mode.get("items") or [])
             if mode.pop("add", False):
                 cur = self.cfg.get("pinned") or {}
@@ -352,6 +369,8 @@ class Service:
             mode["knockout"] = bool(mode.get("knockout"))
             mode["tempo"] = float(mode.get("tempo") or 1.0)
             self.pl_index, self.pl_next = 0, 0.0
+            if kind == "gallery":
+                self.state["gallery_pin"] = dict(mode)       # so `mode gallery` alone can come back to it
         elif kind == "show":
             gif.validate_image(mode["path"])
             mode["path"] = self._copy_in("show", [mode["path"]])[0]

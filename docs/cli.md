@@ -33,7 +33,7 @@ Every command explains its options, names and defaults: `pixowl COMMAND --help`.
 | `pixowl mode auto` | Default: add-on layers (e.g. Claude sessions) when active, idle screen otherwise. |
 | `pixowl mode clock [--style 0-8\|custom]` | |
 | `pixowl mode show FILE [--fit] [--knockout]` | The file is copied, so moving the original is fine. |
-| `pixowl mode gallery FILES/DIRS… [--every S] [--shuffle] [--knockout] [--fit] [--tempo T] [--add]` | Up to 29 items, saved **on the panel**. Keeps rotating with the computer asleep or the panel unplugged. Only changed items are re-uploaded (uploads run about 5 KB/s). `--tempo 0.6` slows animations; `--add` appends. |
+| `pixowl mode gallery FILES/DIRS… [--every S] [--shuffle] [--knockout] [--fit] [--tempo T] [--add]` | Up to 29 items, saved **on the panel**. Keeps rotating with the computer asleep or the panel unplugged. Only changed items are re-uploaded (uploads run about 5 KB/s). `--tempo 0.6` slows animations; `--add` appends. With no files, plays the gallery already on the panel without uploading anything. |
 | `pixowl mode playlist FILES/DIRS… [--every S] [--shuffle]` | Any number of items, rotated by the computer (needs it awake). |
 | `pixowl mode effect NAME` | |
 | `pixowl mode say TEXT [--color …]` | |

@@ -1,7 +1,7 @@
-from glowl import addons, config
-from glowl.device import FakeDevice
-from glowl.screen import Layer
-from glowl.service import Service
+from pixowl import addons, config
+from pixowl.device import FakeDevice
+from pixowl.screen import Layer
+from pixowl.service import Service
 
 
 class EP:
@@ -28,7 +28,7 @@ class Good:
 
 
 def fake_eps(monkeypatch, eps):
-    monkeypatch.setattr(addons, "_entry_points", lambda group: eps if group == "glowl.addons" else [])
+    monkeypatch.setattr(addons, "_entry_points", lambda group: eps if group == "pixowl.addons" else [])
 
 
 async def test_broken_addon_is_skipped(tmp_home, monkeypatch):

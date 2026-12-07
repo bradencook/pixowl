@@ -1,7 +1,7 @@
-# Writing a glowl add-on
+# Writing a pixowl add-on
 
 An add-on is a Python package that the service loads at start-up. It can put a **layer** on
-the screen, drive brightness, keep its own settings, and add `glowl <name> …` commands.
+the screen, drive brightness, keep its own settings, and add `pixowl <name> …` commands.
 Examples in this repo: [`addons/claude`](../addons/claude) and
 [`addons/macos_light`](../addons/macos_light).
 
@@ -9,16 +9,16 @@ Examples in this repo: [`addons/claude`](../addons/claude) and
 
 ```toml
 # your add-on's pyproject.toml
-[project.entry-points."glowl.addons"]
-weather = "glowl_weather.addon:WeatherAddon"
+[project.entry-points."pixowl.addons"]
+weather = "pixowl_weather.addon:WeatherAddon"
 
-[project.entry-points."glowl.cli"]          # optional
-weather = "glowl_weather.cli:register_cli"
+[project.entry-points."pixowl.cli"]          # optional
+weather = "pixowl_weather.cli:register_cli"
 ```
 
-Install it into the same environment as glowl (`pipx inject glowl …` or `pip install -e`),
-then restart the service (`glowl service stop`; the next command starts it again).
-A broken add-on shows up in `glowl status` and never takes the service down.
+Install it into the same environment as pixowl (`pipx inject pixowl …` or `pip install -e`),
+then restart the service (`pixowl service stop`; the next command starts it again).
+A broken add-on shows up in `pixowl status` and never takes the service down.
 `[addons.<name>] enabled = false` skips it.
 
 ## The interface
@@ -38,9 +38,9 @@ class Addon(Protocol):
 |---|---|
 | `ctx.cfg` | Your `[addons.<name>]` section (a dict; edit it in place). |
 | `ctx.save_cfg()` | Persist config changes. |
-| `ctx.state_dir` | A private folder under glowl's state dir. |
-| `ctx.log` | A logger (`glowl service logs`). |
-| `ctx.set_layer(layer or None)` | Show/replace/remove your layer (`glowl.screen.Layer`). |
+| `ctx.state_dir` | A private folder under pixowl's state dir. |
+| `ctx.log` | A logger (`pixowl service logs`). |
+| `ctx.set_layer(layer or None)` | Show/replace/remove your layer (`pixowl.screen.Layer`). |
 | `await ctx.set_brightness(level)` | Set brightness now without changing the saved level. |
 | `ctx.brightness_mode` | `"auto"` or `"manual"`. |
 
@@ -48,18 +48,18 @@ class Addon(Protocol):
 Change `key` only when the picture changes; the service re-sends only on a new key. Active
 layers show in `auto` mode; `attention=True` breaks through anything pinned.
 
-Rendering helpers: `glowl.render.fonts` (3x5 pixel font, big digits), `glowl.render.gif.gif_bytes`
-(palette-safe GIF encoder), `glowl.render.effects`.
+Rendering helpers: `pixowl.render.fonts` (3x5 pixel font, big digits), `pixowl.render.gif.gif_bytes`
+(palette-safe GIF encoder), `pixowl.render.effects`.
 
 ## A complete example
 
 ```python
-# glowl_hello/addon.py: shows the minute on a blue tile
+# pixowl_hello/addon.py: shows the minute on a blue tile
 import time
 from PIL import Image
-from glowl.render import fonts
-from glowl.render.gif import gif_bytes
-from glowl.screen import Layer
+from pixowl.render import fonts
+from pixowl.render.gif import gif_bytes
+from pixowl.screen import Layer
 
 
 class HelloAddon:
@@ -89,7 +89,7 @@ def register_cli(sub):                       # sub = argparse subparsers
     p.add_argument("action", choices=["on", "off"])
     p.set_defaults(addon_handler=handle)
 
-def handle(args, cfg) -> int:                # cfg = the loaded glowl config
+def handle(args, cfg) -> int:                # cfg = the loaded pixowl config
     ...
     return 0
 ```

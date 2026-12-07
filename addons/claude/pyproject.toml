@@ -3,19 +3,19 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "glowl-claude"
+name = "pixowl-claude"
 version = "0.1.0"
-description = "glowl add-on: show Claude Code session status on your LED panel."
+description = "pixowl add-on: show Claude Code session status on your LED panel."
 license = "MIT"
 requires-python = ">=3.11"
 authors = [{ name = "Braden Cook" }]
-dependencies = ["glowl"]
+dependencies = ["pixowl"]
 
-[project.entry-points."glowl.addons"]
-claude = "glowl_claude.addon:ClaudeAddon"
+[project.entry-points."pixowl.addons"]
+claude = "pixowl_claude.addon:ClaudeAddon"
 
-[project.entry-points."glowl.cli"]
-claude = "glowl_claude.cli:register_cli"
+[project.entry-points."pixowl.cli"]
+claude = "pixowl_claude.cli:register_cli"
 
 [tool.hatch.build.targets.wheel]
-packages = ["glowl_claude"]
+packages = ["pixowl_claude"]

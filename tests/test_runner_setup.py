@@ -1,6 +1,6 @@
 import pytest
-from glowl import config, lock, runner, setup
-from glowl.client import Client
+from pixowl import config, lock, runner, setup
+from pixowl.client import Client
 
 
 def test_run_service_refuses_second_instance(tmp_home, capsys):
@@ -37,7 +37,7 @@ def test_setup_no_panels(tmp_home, monkeypatch, capsys):
 def test_service_log_rotates_and_is_not_doubled(tmp_home, monkeypatch):
     import logging
     import logging.handlers
-    from glowl import runner
+    from pixowl import runner
     monkeypatch.setattr("sys.stderr.isatty", lambda: False, raising=False)
     runner._setup_logging()
     hs = logging.getLogger().handlers
@@ -48,11 +48,11 @@ def test_service_log_rotates_and_is_not_doubled(tmp_home, monkeypatch):
 def test_busy_service_is_not_reported_as_not_running():
     """A service that accepted the connection but hasn't answered yet is busy, not missing."""
     import socket
-    from glowl.client import Client, GlowlError
+    from pixowl.client import Client, PixowlError
     srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(8)
     try:
         c = Client(f"http://127.0.0.1:{srv.getsockname()[1]}")
-        with pytest.raises(GlowlError) as e:
+        with pytest.raises(PixowlError) as e:
             c.request("GET", "/v1/status", timeout=0.3)
         assert "busy" in str(e.value) and e.value.status == -1
         assert c.reachable() is True          # don't spawn a second service

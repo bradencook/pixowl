@@ -1,7 +1,7 @@
 import pytest
 
-from glowl import cli
-from glowl.client import Client, GlowlError
+from pixowl import cli
+from pixowl.client import Client, PixowlError
 
 
 class Log(list):
@@ -45,13 +45,13 @@ def test_mode_gallery_sends_absolute_paths(calls, tmp_path, monkeypatch):
 
 
 def test_paused_message_and_exit_code(calls, capsys):
-    calls.fake.fail = GlowlError("paused", 409)
+    calls.fake.fail = PixowlError("paused", 409)
     assert cli.main(["say", "hi"]) == 1
-    assert "glowl is paused" in capsys.readouterr().err
+    assert "pixowl is paused" in capsys.readouterr().err
 
 
 def test_unreachable_message_and_exit_code(calls, capsys):
-    calls.fake.fail = GlowlError("panel not reachable", 503)
+    calls.fake.fail = PixowlError("panel not reachable", 503)
     assert cli.main(["on"]) == 1
     assert "panel not reachable" in capsys.readouterr().err
 

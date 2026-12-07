@@ -35,7 +35,7 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
   **There are exactly 30 slots (1–30).** Verified 2026-12-07: a GIF sent to slot 31 is
   accepted without error but never shows; a playlist of `[31]` leaves the previous screen up.
   The same GIF in slot 30 plays fine. The slot index is one byte, but the firmware ignores
-  anything above 30. glowl: gallery 1–29, owl in 30.
+  anything above 30. pixowl: gallery 1–29, owl in 30.
   Total storage ceiling beyond 3.5 MB not tested on purpose (unknown full-memory behaviour;
   bad slot data once bootlooped the panel).
 - **Verified 2026-12-07:** saved slots survive power cycles; opening a BLE connection
@@ -46,7 +46,7 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
 - **Unexplained, under watch:** in quick command sequences (clock mode → playlist within
   ~6 s, or playlist A → playlist B within ~12 s) the panel sometimes ended on the built-in
   clock, and once a clock command never showed at all. Best theory: the panel finishes the
-  current GIF's loop before acting on a mode change, so rapid commands race. glowl sends
+  current GIF's loop before acting on a mode change, so rapid commands race. pixowl sends
   one mode change per screen change, so this shouldn't bite in normal use.
 - Still true: **never write to a slot above 30**; it's accepted and silently ignored.
 - **Do not start rotation with `show_slot(<empty slot>)`.** It only rotates via a firmware
@@ -60,7 +60,7 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
 ## GIF encoding that works well
 
 - 32x32, shared global palette, no dithering, disposal 1. Pillow merges identical frames — to
-  hold a still for N s, alternate an invisible palette-mirror pixel (`glowl.render.gif.encode_hold`).
+  hold a still for N s, alternate an invisible palette-mirror pixel (`pixowl.render.gif.encode_hold`).
 - Background knockout: flood-fill the dominant border colour; also remove enclosed pockets of
   it unless it's near-white (keeps Snoopy's white body).
 - The library's own `send_image` re-encodes GIFs per-frame (~4x bigger); send raw bytes instead.
@@ -75,7 +75,7 @@ to a built-in face before disconnecting for good.
 
 - Only one app can hold the panel's Bluetooth link. A second process (e.g. an old daemon
   started by another Claude session's hooks) makes every connect fail with no clear error.
-- A launchd user agent (`glowl service install`) can use Bluetooth: verified 2026-12-07,
+- A launchd user agent (`pixowl service install`) can use Bluetooth: verified 2026-12-07,
   service started by `launchctl kickstart` connected to the panel.
 - BLE permission belongs to the app that starts the service (the terminal, or launchd for a login service — see the hardware checklist).
 - Ambient light: `/usr/libexec/corebrightnessdiag status-info` → `AggregatedLux`.

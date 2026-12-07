@@ -1,6 +1,6 @@
 import pytest
 
-from glowl.device import DeviceError, FakeDevice
+from pixowl.device import DeviceError, FakeDevice
 
 
 async def test_fake_records_calls():

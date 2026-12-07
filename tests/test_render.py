@@ -5,7 +5,7 @@ import json
 import pytest
 from PIL import Image
 
-from glowl.render import clockface, gallery, gif, knockout
+from pixowl.render import clockface, gallery, gif, knockout
 
 
 def _png(path, size=(32, 32), color=(200, 40, 40)):

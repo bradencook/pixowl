@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from glowl.render import owl
+from pixowl.render import owl
 
 OUT = Path(__file__).resolve().parent.parent / "docs" / "img"
 

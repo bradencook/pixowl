@@ -1,11 +1,11 @@
 import pytest
 
-from glowl import config, paths
+from pixowl import config, paths
 
 
 def test_paths_honour_xdg(tmp_home):
-    assert paths.config_path() == tmp_home / "config" / "glowl" / "config.toml"
-    assert paths.state_path() == tmp_home / "state" / "glowl" / "state.json"
+    assert paths.config_path() == tmp_home / "config" / "pixowl" / "config.toml"
+    assert paths.state_path() == tmp_home / "state" / "pixowl" / "state.json"
 
 
 def test_missing_config_gives_defaults(tmp_home):
@@ -49,7 +49,7 @@ def test_state_roundtrip(tmp_home):
 
 
 def test_save_refuses_to_overwrite_a_broken_config(tmp_home):
-    from glowl import paths
+    from pixowl import paths
     paths.ensure_dirs()
     broken = '[device]\naddress = "00000000-0000-0000-0000-000000000000"\n[display\n'
     paths.config_path().write_text(broken)

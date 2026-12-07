@@ -3,16 +3,16 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "glowl-macos-light"
+name = "pixowl-macos-light"
 version = "0.1.0"
-description = "glowl add-on: set panel brightness from a Mac's ambient light sensor."
+description = "pixowl add-on: set panel brightness from a Mac's ambient light sensor."
 license = "MIT"
 requires-python = ">=3.11"
 authors = [{ name = "Braden Cook" }]
-dependencies = ["glowl"]
+dependencies = ["pixowl"]
 
-[project.entry-points."glowl.addons"]
-macos_light = "glowl_macos_light.addon:MacLightAddon"
+[project.entry-points."pixowl.addons"]
+macos_light = "pixowl_macos_light.addon:MacLightAddon"
 
 [tool.hatch.build.targets.wheel]
-packages = ["glowl_macos_light"]
+packages = ["pixowl_macos_light"]

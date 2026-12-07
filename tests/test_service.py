@@ -2,11 +2,11 @@ import asyncio
 import pytest
 from PIL import Image
 
-from glowl import config, lock
-from glowl.device import DeviceError, FakeDevice
-from glowl.render.gallery import OWL_SLOT
-from glowl.screen import Layer
-from glowl.service import Service, ServicePaused
+from pixowl import config, lock
+from pixowl.device import DeviceError, FakeDevice
+from pixowl.render.gallery import OWL_SLOT
+from pixowl.screen import Layer
+from pixowl.service import Service, ServicePaused
 
 
 class Clock:
@@ -53,7 +53,7 @@ async def test_gallery_rejects_30_items(svc, tmp_path):
 
 
 async def test_gallery_warns_over_verified_storage(svc, tmp_path, monkeypatch):
-    import glowl.service as s
+    import pixowl.service as s
     monkeypatch.setattr(s, "VERIFIED_STORAGE_BYTES", 10)
     await svc.set_mode({"kind": "gallery", "items": [png(tmp_path / "a.png", (9, 99, 9))]})
     assert any("3.5 MB" in w or "verified" in w for w in svc.status()["warnings"])
@@ -103,7 +103,7 @@ async def test_paused_overlay_raises(svc):
 
 async def test_no_address_status_message(tmp_home):
     s = Service(config.load_config(), {}, FakeDevice(), clock=Clock())
-    assert s.status()["error"] == "no panel configured — run glowl setup"
+    assert s.status()["error"] == "no panel configured — run pixowl setup"
 
 
 async def test_config_error_surfaces_in_status(tmp_home):
@@ -130,14 +130,14 @@ async def test_spawn_mode_exit_swaps_custom_clock(svc):
 
 async def test_show_rejects_bad_file(svc, tmp_path):
     p = tmp_path / "x.gif"; p.write_text("nope")
-    from glowl.render.gif import InvalidImage
+    from pixowl.render.gif import InvalidImage
     with pytest.raises(InvalidImage):
         await svc.overlay("show", {"path": str(p)}, 5)
     assert "send_gif" not in svc.device.names()
 
 
 async def test_owl_reuploads_when_owl_slot_moves(svc):
-    from glowl.render import owl
+    from pixowl.render import owl
     import hashlib
     svc.state["owl_hash"] = hashlib.sha1(owl.owl_gif()).hexdigest()[:16]  # hash from the slot-31 era
     await svc.tick()
@@ -210,7 +210,7 @@ async def test_broken_pinned_file_does_not_wedge_the_loop(svc, tmp_path):
 
 async def test_gallery_encoding_does_not_block_the_event_loop(svc, tmp_path, monkeypatch):
     import time as _t
-    import glowl.service as s
+    import pixowl.service as s
     real = s.gallery_gif
     def slow(*a, **kw):
         _t.sleep(0.3)

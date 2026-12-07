@@ -3,9 +3,9 @@ import base64
 import pytest
 from PIL import Image
 
-from glowl import api, config
-from glowl.device import FakeDevice
-from glowl.service import Service
+from pixowl import api, config
+from pixowl.device import FakeDevice
+from pixowl.service import Service
 
 
 @pytest.fixture

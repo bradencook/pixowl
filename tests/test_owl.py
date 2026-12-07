@@ -2,7 +2,7 @@ import io
 
 from PIL import Image
 
-from glowl.render import owl
+from pixowl.render import owl
 
 
 def _all(img):

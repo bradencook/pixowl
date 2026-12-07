@@ -1,4 +1,4 @@
-from glowl.screen import Layer, Overlay, ScreenState, decide
+from pixowl.screen import Layer, Overlay, ScreenState, decide
 
 NOW = 10_000.0
 

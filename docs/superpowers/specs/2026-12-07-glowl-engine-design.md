@@ -1,5 +1,7 @@
 # glowl — shareable engine + CLI for iPixel 32x32 panels (design)
 
+> **Renamed 2026-12-07:** the project is now **pixowl** (was glowl). This document keeps the original name as a historical record.
+
 Status: **approved** 2026-12-07 · repo: github.com/bradencook/glowl (public, MIT)
 
 Name: **glowl** (glow + owl — owls carry messages). Package, repo and CLI command are all `glowl`;

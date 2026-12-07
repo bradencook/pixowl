@@ -1,24 +1,24 @@
-# glowl
+# pixowl
 
 Python service + CLI for a 32x32 iPixel BLE LED panel. One aiohttp service owns Bluetooth
-(`glowl/service.py`) and serves a local API (`glowl/api.py`); the CLI (`glowl/cli.py`) is a
+(`pixowl/service.py`) and serves a local API (`pixowl/api.py`); the CLI (`pixowl/cli.py`) is a
 thin client. Optional add-ons live in `addons/` and plug in through entry points.
 
 ## Commands
 
 - Setup: `python -m venv .venv && .venv/bin/pip install -e ".[dev]" -e addons/claude -e addons/macos_light`
 - Tests (no panel needed): `.venv/bin/python -m pytest -q`. Run the full suite before every commit.
-- Run the service in the foreground: `.venv/bin/glowl service run`
+- Run the service in the foreground: `.venv/bin/pixowl service run`
 
 ## Rules that must not be broken
 
 - **Start rotation with an explicit playlist command, never by showing an empty slot.** The
-  panel freezes on a single slot otherwise (`glowl/protocol.py`, DEVICE_NOTES "Rotation").
-- **Send GIFs we encoded ourselves** (`glowl.render.gif`), as raw bytes. The library's own
+  panel freezes on a single slot otherwise (`pixowl/protocol.py`, DEVICE_NOTES "Rotation").
+- **Send GIFs we encoded ourselves** (`pixowl.render.gif`), as raw bytes. The library's own
   `send_image` re-encodes them about 4x larger.
-- **All private pypixelcolor API use stays inside `BleDevice`** in `glowl/device.py`. The rest of
+- **All private pypixelcolor API use stays inside `BleDevice`** in `pixowl/device.py`. The rest of
   the code talks to the `Device` protocol and is tested with `FakeDevice`.
-- **Core never knows about add-ons:** nothing in `glowl/` may reference Claude, `~/.claude`, or
+- **Core never knows about add-ons:** nothing in `pixowl/` may reference Claude, `~/.claude`, or
   macOS-only APIs. `tests/addons/test_claude.py` enforces part of this.
 - **Public repo: no personal data.** No real BLE addresses (tests use the all-zero one), no home-directory
   paths, no personal emails, no personal art. `tests/test_repo_hygiene.py` enforces it.
@@ -35,7 +35,7 @@ thin client. Optional add-ons live in `addons/` and plug in through entry points
 |---|---|
 | Anything that sends bytes to the panel | `docs/DEVICE_NOTES.md` |
 | API routes, status codes, auth | `docs/api.md` |
-| Add-ons (`addons/`, `glowl/addons.py`) | `docs/addons.md` |
+| Add-ons (`addons/`, `pixowl/addons.py`) | `docs/addons.md` |
 | CLI verbs and config keys | `docs/cli.md` |
 | A release | `docs/hardware-checklist.md` |
-| Why it's built this way | `docs/superpowers/specs/2026-12-07-glowl-engine-design.md` |
+| Why it's built this way | `docs/superpowers/specs/2026-12-07-pixowl-engine-design.md` |

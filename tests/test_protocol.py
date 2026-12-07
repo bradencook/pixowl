@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from glowl import protocol
+from pixowl import protocol
 
 
 def test_playlist_five_slots():

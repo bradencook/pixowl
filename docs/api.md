@@ -1,8 +1,8 @@
-# glowl HTTP API
+# pixowl HTTP API
 
 The service listens on `http://127.0.0.1:7695` (`[api]` in config.toml). Everything the CLI
 does goes through this API, so a web app or script can do the same. Bodies and responses are
-JSON. The Python client is `glowl.client.Client`.
+JSON. The Python client is `pixowl.client.Client`.
 
 ## Security
 
@@ -25,9 +25,9 @@ JSON. The Python client is `glowl.client.Client`.
 | 403 | `{"error": "…"}` | Cross-site browser request, or a non-loopback `Host` without a token. |
 | 415 | `{"error": "send the body as application/json"}` | Body sent with another content type. |
 | 401 | `{"error": "missing or wrong token"}` | Token configured and not sent or wrong. |
-| 409 | `{"error": "paused"}` | `glowl service pause` is active; resume first. |
+| 409 | `{"error": "paused"}` | `pixowl service pause` is active; resume first. |
 | 503 | `{"error": "panel not reachable"}` | Bluetooth connect failed (panel off, out of range, or held by the phone app). |
-| 500 | `{"error": "internal error; see `glowl service logs`"}` | A bug; the log has the details. |
+| 500 | `{"error": "internal error; see `pixowl service logs`"}` | A bug; the log has the details. |
 
 ## Endpoints
 

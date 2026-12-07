@@ -9,13 +9,13 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("glowl_claude")
-from glowl_claude import hook, install                      # noqa: E402
-from glowl_claude.addon import ClaudeAddon                   # noqa: E402
+pytest.importorskip("pixowl_claude")
+from pixowl_claude import hook, install                      # noqa: E402
+from pixowl_claude.addon import ClaudeAddon                   # noqa: E402
 
-from glowl import addons, config, paths                     # noqa: E402
-from glowl.device import FakeDevice                         # noqa: E402
-from glowl.service import Service                           # noqa: E402
+from pixowl import addons, config, paths                     # noqa: E402
+from pixowl.device import FakeDevice                         # noqa: E402
+from pixowl.service import Service                           # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -60,12 +60,12 @@ def test_hook_second_session_gets_different_color(tmp_home):
 
 
 def test_hook_under_150ms(tmp_home):
-    env = dict(os.environ, GLOWL_HOOK_NO_SPAWN="1")
+    env = dict(os.environ, PIXOWL_HOOK_NO_SPAWN="1")
     payload = json.dumps(ev("PreToolUse", tool_name="Read"))
     times = []
     for _ in range(5):
         t = time.perf_counter()
-        r = subprocess.run([sys.executable, "-m", "glowl_claude.hook"], input=payload, text=True, env=env,
+        r = subprocess.run([sys.executable, "-m", "pixowl_claude.hook"], input=payload, text=True, env=env,
                            capture_output=True)
         times.append(time.perf_counter() - t)
         assert r.returncode == 0
@@ -102,17 +102,28 @@ def test_install_preserves_other_hooks(tmp_path, tmp_home):
     install.install(settings, skills_dir=tmp_path / "skills")
     data = json.loads(settings.read_text())
     stop = json.dumps(data["hooks"]["Stop"])
-    assert "afplay" in stop and "claude_pixel" not in stop and "glowl_claude.hook" in stop
+    assert "afplay" in stop and "claude_pixel" not in stop and "pixowl_claude.hook" in stop
     assert set(install.EVENTS) <= set(data["hooks"])
     assert data["model"] == "x"
-    assert (tmp_path / "settings.json.bak-glowl").exists()
-    assert (tmp_path / "skills" / "glowl" / "SKILL.md").exists()
+    assert (tmp_path / "settings.json.bak-pixowl").exists()
+    assert (tmp_path / "skills" / "pixowl" / "SKILL.md").exists()
     install.install(settings, skills_dir=tmp_path / "skills")          # idempotent
-    assert json.dumps(json.loads(settings.read_text())["hooks"]["Stop"]).count("glowl_claude.hook") == 1
+    assert json.dumps(json.loads(settings.read_text())["hooks"]["Stop"]).count("pixowl_claude.hook") == 1
     install.uninstall(settings, skills_dir=tmp_path / "skills")
-    assert "glowl_claude" not in settings.read_text() and "afplay" in settings.read_text()
+    assert "pixowl_claude" not in settings.read_text() and "afplay" in settings.read_text()
 
 
 def test_core_does_not_import_claude():
-    for f in (ROOT / "glowl").rglob("*.py"):
-        assert not re.search(r"glowl_claude|\.claude\b|~/.claude", f.read_text()), f
+    for f in (ROOT / "pixowl").rglob("*.py"):
+        assert not re.search(r"pixowl_claude|\.claude\b|~/.claude", f.read_text()), f
+
+
+def test_install_replaces_hooks_and_skill_from_the_old_glowl_name(tmp_path, tmp_home):
+    settings = tmp_path / "settings.json"
+    old = '"/x/.venv/bin/python3" -m ' + "gl" + "owl_claude.hook"
+    settings.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": old}]}]}}))
+    (tmp_path / "skills" / ("gl" + "owl")).mkdir(parents=True)
+    install.install(settings, skills_dir=tmp_path / "skills")
+    stop = json.dumps(json.loads(settings.read_text())["hooks"]["Stop"])
+    assert ("gl" + "owl_claude") not in stop and stop.count("pixowl_claude.hook") == 1
+    assert not (tmp_path / "skills" / ("gl" + "owl")).exists()

@@ -4,11 +4,11 @@ from pathlib import Path
 
 from PIL import Image
 
-from glowl import config, paths
-from glowl.device import FakeDevice
-from glowl.render.gallery import GALLERY_ENCODER, item_hash
-from glowl.service import Service
-from glowl_claude.migrate import migrate
+from pixowl import config, paths
+from pixowl.device import FakeDevice
+from pixowl.render.gallery import GALLERY_ENCODER, item_hash
+from pixowl.service import Service
+from pixowl_claude.migrate import migrate
 
 LEGACY = Path(__file__).parent.parent / "data" / "legacy_config.json"
 

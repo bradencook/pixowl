@@ -2,8 +2,8 @@ import sys
 
 import pytest
 
-from glowl_macos_light import ambient
-from glowl_macos_light.addon import MacLightAddon
+from pixowl_macos_light import ambient
+from pixowl_macos_light.addon import MacLightAddon
 
 
 def test_from_anchors_interpolates():

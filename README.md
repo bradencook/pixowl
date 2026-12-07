@@ -1,8 +1,8 @@
-<p align="center"><img src="docs/img/owl-turn.gif" width="192" alt="glowl's owl turning its head"></p>
+<p align="center"><img src="docs/img/owl-turn.gif" width="192" alt="pixowl's owl turning its head"></p>
 
-# glowl
+# pixowl
 
-**glowl** brings a 32x32 iPixel Color LED panel (sold under names like Vaettlo) to life from
+**pixowl** brings a 32x32 iPixel Color LED panel (sold under names like Vaettlo) to life from
 your computer: messages, GIFs, a gallery that rotates on its own, clocks, effects, and an owl
 that keeps watch when nothing else is happening.
 
@@ -18,9 +18,9 @@ the panel too.
 Python 3.11+ on macOS or Linux (a Raspberry Pi works).
 
 ```bash
-pipx install git+https://github.com/bradencook/glowl
-glowl setup                 # finds your panel over Bluetooth and says hello
-glowl service install       # optional: start glowl at login
+pipx install git+https://github.com/bradencook/pixowl
+pixowl setup                 # finds your panel over Bluetooth and says hello
+pixowl service install       # optional: start pixowl at login
 ```
 
 On macOS the first Bluetooth scan asks for permission for your terminal app.
@@ -28,16 +28,16 @@ On macOS the first Bluetooth scan asks for permission for your terminal app.
 ## Ten things to try
 
 ```bash
-glowl say "lunch is here" --color ff8800        # scroll a message
-glowl emoji 🎉 --secs 6                          # one big emoji
-glowl show ~/Pictures/cat.gif --knockout         # a GIF, solid background blacked out
-glowl effect fire --secs 10                      # plasma, fire, matrix, starfield, confetti, life, spark
-glowl mode gallery ~/Pictures/pixel/ --every 30  # up to 29 images saved ON the panel; it rotates them itself
-glowl mode clock --style custom                  # pin glowl's own clock face
-glowl idle owl                                   # owl, clock or gallery when nothing is happening
-glowl brightness 30                              # 0-100
-glowl off                                        # LEDs dark, nothing lost (glowl on to wake)
-glowl status                                     # what the panel and service are doing
+pixowl say "lunch is here" --color ff8800        # scroll a message
+pixowl emoji 🎉 --secs 6                          # one big emoji
+pixowl show ~/Pictures/cat.gif --knockout         # a GIF, solid background blacked out
+pixowl effect fire --secs 10                      # plasma, fire, matrix, starfield, confetti, life, spark
+pixowl mode gallery ~/Pictures/pixel/ --every 30  # up to 29 images saved ON the panel; it rotates them itself
+pixowl mode clock --style custom                  # pin pixowl's own clock face
+pixowl idle owl                                   # owl, clock or gallery when nothing is happening
+pixowl brightness 30                              # 0-100
+pixowl off                                        # LEDs dark, nothing lost (pixowl on to wake)
+pixowl status                                     # what the panel and service are doing
 ```
 
 The gallery keeps rotating after your computer sleeps or the panel is unplugged and plugged
@@ -45,7 +45,7 @@ back in: it lives on the panel. Full reference: [docs/cli.md](docs/cli.md).
 
 ## Add-ons
 
-Optional extras live in `addons/` and install next to glowl:
+Optional extras live in `addons/` and install next to pixowl:
 
 | Add-on | What it does |
 |---|---|
@@ -53,8 +53,8 @@ Optional extras live in `addons/` and install next to glowl:
 | [`macos_light`](addons/macos_light) | Follows your Mac's ambient light sensor for brightness and learns your preferences. |
 
 ```bash
-pipx inject glowl "git+https://github.com/bradencook/glowl#subdirectory=addons/claude"
-glowl claude install
+pipx inject pixowl "git+https://github.com/bradencook/pixowl#subdirectory=addons/claude"
+pixowl claude install
 ```
 
 Writing your own: [docs/addons.md](docs/addons.md). Talking to the service over HTTP:
@@ -72,5 +72,5 @@ No panel needed for the tests: they use a simulated one.
 
 ## Credits
 
-glowl builds on [pypixelcolor](https://github.com/lucagoc/pypixelcolor) and on the protocol work
+pixowl builds on [pypixelcolor](https://github.com/lucagoc/pypixelcolor) and on the protocol work
 of several other projects. See [CREDITS.md](CREDITS.md). MIT licensed.

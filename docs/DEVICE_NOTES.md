@@ -69,6 +69,10 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
   move) looked smooth.
 - Leaving fun mode (`set_fun_mode(False)`) returns the panel to its saved playlist (it showed
   the owl).
+- **One command per BLE write (verified 2026-12-07).** Packing several `set_pixel` commands
+  into one write sends much faster (32 in one write took 54 ms), but the panel draws only the
+  first command of each write and drops the rest. So ≈ 27 ms per pixel is the real ceiling;
+  send changed pixels only, game pixels first.
 - For comparison, a full-frame update as a ~125 B GIF takes ≈ 225 ms with ACKs (≈ 4.5/s):
   fine for animations, too slow for games.
 

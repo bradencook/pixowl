@@ -109,3 +109,28 @@ async def test_unexpected_error_is_json_500(aiohttp_client, svc, monkeypatch):
     c = await aiohttp_client(api.create_app(svc))
     r = await c.get("/v1/status")
     assert r.status == 500 and "error" in await r.json()
+
+
+async def test_cross_site_browser_request_is_refused(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.post("/v1/overlay", json={"op": "say", "text": "pwned"}, headers={"Origin": "https://evil.example"})
+    assert r.status == 403 and svc.device.calls == []
+
+
+async def test_non_json_body_is_refused(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.post("/v1/overlay", data='{"op": "say", "text": "pwned"}', headers={"Content-Type": "text/plain"})
+    assert r.status == 415 and svc.device.calls == []
+
+
+async def test_dns_rebinding_host_is_refused(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.get("/v1/status", headers={"Host": "evil.example:7695"})
+    assert r.status == 403
+
+
+async def test_same_origin_page_is_allowed(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    origin = f"http://{c.host}:{c.port}"
+    r = await c.post("/v1/overlay", json={"op": "say", "text": "hi"}, headers={"Origin": origin})
+    assert r.status == 200

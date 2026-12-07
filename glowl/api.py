@@ -58,6 +58,33 @@ async def _errors(request, handler):
         return _err(500, "internal error; see `glowl service logs`")
 
 
+def _is_loopback_name(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
+def _browser_guard(token: str):
+    """Stop web pages from driving the panel through the user's browser.
+    - Host must be a loopback name unless a token is set (defeats DNS rebinding).
+    - A browser's Origin must be this service itself (cross-site requests get 403).
+    - Bodies must be application/json, which browsers can't send cross-site without a preflight."""
+    @web.middleware
+    async def mw(request, handler):
+        if not token and not _is_loopback_name(request.url.host or ""):
+            return _err(403, "requests must use 127.0.0.1 or localhost")
+        origin = request.headers.get("Origin")
+        if origin is not None and origin != f"{request.scheme}://{request.host}":
+            return _err(403, "cross-site requests are not allowed")
+        if request.can_read_body and request.content_type != "application/json":
+            return _err(415, "send the body as application/json")
+        return await handler(request)
+    return mw
+
+
 def _auth(token: str):
     @web.middleware
     async def mw(request, handler):
@@ -104,7 +131,7 @@ def _file_from(request, body: dict, key: str = "path") -> str:
 
 
 def create_app(service: Service, token: str = "") -> web.Application:
-    app = web.Application(middlewares=[_auth(token), _errors], client_max_size=MAX_UPLOAD * 2)
+    app = web.Application(middlewares=[_browser_guard(token), _auth(token), _errors], client_max_size=MAX_UPLOAD * 2)
     r = web.RouteTableDef()
 
     @r.get("/v1/status")

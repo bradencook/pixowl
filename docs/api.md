@@ -10,6 +10,10 @@ JSON. The Python client is `glowl.client.Client`.
 - To listen on a network (`host = "0.0.0.0"`), set `api.token`. The service refuses to start
   on a non-loopback host without one. Every request must then send
   `Authorization: Bearer <token>`.
+- Browser protection: without a token, the `Host` header must be `127.0.0.1`, `localhost` or
+  `[::1]`; a request carrying an `Origin` header must come from the service's own origin
+  (`403` otherwise); request bodies must be `application/json` (`415` otherwise). This stops
+  web pages from driving your panel through your browser.
 - File **paths** are accepted only from the same machine. Remote callers upload images as
   base64 (`image_b64` + `filename`, at most 20 MB).
 
@@ -18,9 +22,12 @@ JSON. The Python client is `glowl.client.Client`.
 | Status | Body | Meaning |
 |---|---|---|
 | 400 | `{"error": "…"}` | Bad input: unknown op/kind, invalid image, value out of range, bad JSON. |
+| 403 | `{"error": "…"}` | Cross-site browser request, or a non-loopback `Host` without a token. |
+| 415 | `{"error": "send the body as application/json"}` | Body sent with another content type. |
 | 401 | `{"error": "missing or wrong token"}` | Token configured and not sent or wrong. |
 | 409 | `{"error": "paused"}` | `glowl service pause` is active; resume first. |
 | 503 | `{"error": "panel not reachable"}` | Bluetooth connect failed (panel off, out of range, or held by the phone app). |
+| 500 | `{"error": "internal error; see `glowl service logs`"}` | A bug; the log has the details. |
 
 ## Endpoints
 

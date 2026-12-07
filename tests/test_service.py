@@ -1,0 +1,135 @@
+import pytest
+from PIL import Image
+
+from glowl import config, lock
+from glowl.device import DeviceError, FakeDevice
+from glowl.render.gallery import OWL_SLOT
+from glowl.screen import Layer
+from glowl.service import Service, ServicePaused
+
+
+class Clock:
+    def __init__(self, t=1_000_000.0):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+def png(path, color):
+    Image.new("RGB", (32, 32), color).save(path)
+    return str(path)
+
+
+@pytest.fixture
+def svc(tmp_home):
+    cfg = config.load_config()
+    cfg["device"]["address"] = "00000000-0000-0000-0000-000000000000"
+    dev = FakeDevice()
+    return Service(cfg, {}, dev, clock=Clock())
+
+
+async def test_gallery_uses_playlist_not_empty_slot(svc, tmp_path):
+    files = [png(tmp_path / f"{i}.png", (40 * i, 10, 10)) for i in range(1, 4)]
+    assert await svc.set_mode({"kind": "gallery", "items": files, "every": 30})
+    assert ("play_slots", ([1, 2, 3],)) in svc.device.calls
+    assert sorted(svc.device.slots) == [1, 2, 3]
+
+
+async def test_gallery_reupload_only_changed(svc, tmp_path):
+    files = [png(tmp_path / f"{i}.png", (40 * i, 10, 10)) for i in range(1, 4)]
+    await svc.set_mode({"kind": "gallery", "items": files, "every": 30})
+    png(tmp_path / "2.png", (1, 200, 1))
+    before = svc.device.names().count("send_gif")
+    await svc.set_mode({"kind": "gallery", "items": files, "every": 30})
+    assert svc.device.names().count("send_gif") - before == 1
+
+
+async def test_gallery_rejects_31_items(svc, tmp_path):
+    f = png(tmp_path / "a.png", (9, 9, 9))
+    with pytest.raises(ValueError):
+        await svc.set_mode({"kind": "gallery", "items": [f] * 31})
+
+
+async def test_gallery_warns_over_verified_storage(svc, tmp_path, monkeypatch):
+    import glowl.service as s
+    monkeypatch.setattr(s, "VERIFIED_STORAGE_BYTES", 10)
+    await svc.set_mode({"kind": "gallery", "items": [png(tmp_path / "a.png", (9, 99, 9))]})
+    assert any("3.5 MB" in w or "verified" in w for w in svc.status()["warnings"])
+    assert 1 in svc.device.slots
+
+
+async def test_attention_layer_interrupts_pinned_then_restores_gallery(svc, tmp_path):
+    await svc.set_mode({"kind": "gallery", "items": [png(tmp_path / "a.png", (90, 9, 9))]})
+    plays = svc.device.names().count("play_slots")
+    svc.set_layer("claude", Layer("claude", "k1", b"GIF89a-attn", attention=True))
+    await svc.tick()
+    assert svc.device.last_gif == b"GIF89a-attn"
+    svc.set_layer("claude", None)
+    await svc.tick()
+    assert svc.device.names().count("play_slots") == plays + 1
+
+
+async def test_custom_clock_refreshes_every_10_min(svc):
+    svc.set_clock_style("custom")
+    await svc.set_mode({"kind": "clock"})
+    n = svc.device.names().count("send_gif")
+    svc.clock.t += 601
+    await svc.tick()
+    assert svc.device.names().count("send_gif") == n + 1
+
+
+async def test_idle_owl_uploads_once_and_plays_slot_31(svc):
+    await svc.tick()
+    svc.last_key = None
+    await svc.tick()
+    assert [c for c in svc.device.calls if c[0] == "send_gif" and c[1][1] == OWL_SLOT].__len__() == 1
+    assert svc.device.names().count("play_slots") == 2
+    assert ("play_slots", ([OWL_SLOT],)) in svc.device.calls
+
+
+async def test_unreachable_panel_overlay_raises(svc):
+    svc.device.fail_connect = True
+    with pytest.raises(DeviceError):
+        await svc.overlay("say", {"text": "hi"}, 5)
+
+
+async def test_paused_overlay_raises(svc):
+    await svc.pause()
+    with pytest.raises(ServicePaused):
+        await svc.overlay("say", {"text": "hi"}, 5)
+
+
+async def test_no_address_status_message(tmp_home):
+    s = Service(config.load_config(), {}, FakeDevice(), clock=Clock())
+    assert s.status()["error"] == "no panel configured — run glowl setup"
+
+
+async def test_config_error_surfaces_in_status(tmp_home):
+    cfg = config.load_config()
+    cfg["device"]["address"] = "x"
+    cfg["_error"] = "config.toml: bad thing"
+    s = Service(cfg, {}, FakeDevice(), clock=Clock())
+    assert "bad thing" in s.status()["error"]
+
+
+def test_second_instance_refused(tmp_home):
+    first = lock.single_instance()
+    assert first is not None
+    assert lock.single_instance() is None
+    first.release()
+
+
+async def test_spawn_mode_exit_swaps_custom_clock(svc):
+    svc.set_clock_style("custom")
+    await svc.set_mode({"kind": "clock"})
+    await svc.prepare_exit()
+    assert svc.device.calls[-1][0] == "clock" and svc.device.calls[-1][1][0] == 1
+
+
+async def test_show_rejects_bad_file(svc, tmp_path):
+    p = tmp_path / "x.gif"; p.write_text("nope")
+    from glowl.render.gif import InvalidImage
+    with pytest.raises(InvalidImage):
+        await svc.overlay("show", {"path": str(p)}, 5)
+    assert "send_gif" not in svc.device.names()

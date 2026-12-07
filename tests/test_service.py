@@ -227,3 +227,15 @@ async def test_gallery_encoding_does_not_block_the_event_loop(svc, tmp_path, mon
     await hb
     gaps = [b - a for a, b in zip(beats, beats[1:])]
     assert max(gaps) < 0.2 and svc.device.names().count("send_gif") >= 1   # loop kept running during the encode
+
+
+async def test_broken_addon_cannot_block_manual_brightness(svc):
+    class Bad:
+        name = "bad"
+        def on_manual_brightness(self, level):
+            raise RuntimeError("nope")
+    svc.addons.append(Bad())
+    await svc.set_brightness(mode="auto")
+    await svc.set_brightness(level=33)
+    assert svc.cfg["display"]["brightness"] == 33 and ("brightness", (33,)) in svc.device.calls
+    assert "bad" in svc.addon_errors

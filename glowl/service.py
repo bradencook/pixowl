@@ -405,7 +405,11 @@ class Service:
             if d.get("brightness_mode") == "auto":
                 for a in self.addons:
                     if hasattr(a, "on_manual_brightness"):
-                        a.on_manual_brightness(level)
+                        try:
+                            a.on_manual_brightness(level)
+                        except Exception as e:     # an add-on must never block a core command
+                            self.addon_errors[getattr(a, "name", "?")] = str(e)
+                            log.exception("add-on on_manual_brightness failed")
             await self._connect_now()
             await self.device.brightness(level)
         cfgmod.save_config(self.cfg)

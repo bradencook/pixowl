@@ -101,9 +101,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("what"); p.add_argument("out")
     p = sub.add_parser("service", help="run/install/stop the background service")
     p.add_argument("action", choices=["run", "install", "uninstall", "status", "logs", "pause", "resume", "stop"])
-    p = sub.add_parser("migrate", help="import settings from the old claude_pixel setup")
-    p.add_argument("--from", dest="src", default=str(Path.home() / ".claude" / "pixel" / "config.json"))
-    p.add_argument("--dry-run", action="store_true")
 
     from glowl.addons import cli_registrars
     for register in cli_registrars():
@@ -171,10 +168,6 @@ def _dispatch(a, cfg) -> int:
         return run_setup(cfg, _client(cfg))
     if cmd == "preview":
         return _preview(a.what, a.out)
-    if cmd == "migrate":
-        from glowl.migrate import migrate
-        print(json.dumps(migrate(Path(a.src).expanduser(), dry_run=a.dry_run), indent=2))
-        return 0
     if cmd == "service":
         return _service(a.action, cfg)
     if getattr(a, "addon_handler", None):

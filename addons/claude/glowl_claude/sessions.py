@@ -1,0 +1,109 @@
+"""Read the session files the hook writes, and follow `/color` from the transcripts."""
+import json
+import os
+import time
+from pathlib import Path
+
+DONE_BURST_SECS = 2.2
+
+
+def pid_alive(pid) -> bool:
+    if not pid:
+        return True
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+class ColorWatcher:
+    """Claude Code appends {"type":"agent-color","agentColor":X} to the transcript when the user
+    runs /color. Transcripts get big, so read them incrementally."""
+
+    def __init__(self):
+        self.pos: dict = {}
+        self.color: dict = {}
+
+    def get(self, path):
+        if not path:
+            return None
+        try:
+            size = os.path.getsize(path)
+            start = self.pos.get(path, 0)
+            if size < start:
+                start = 0
+            if size > start:
+                with open(path, "rb") as f:
+                    f.seek(start)
+                    chunk = f.read()
+                cut = chunk.rfind(b"\n") + 1
+                for line in chunk[:cut].splitlines():
+                    if b'"agent-color"' in line:
+                        try:
+                            self.color[path] = json.loads(line).get("agentColor")
+                        except Exception:
+                            pass
+                self.pos[path] = start + cut
+        except OSError:
+            pass
+        c = self.color.get(path)
+        return None if c in (None, "default") else c
+
+
+def was_interrupted(transcript) -> bool:
+    """Esc mid-turn fires no Stop hook, but the transcript's last line says so."""
+    try:
+        with open(transcript, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 4096))
+            tail = f.read().decode("utf-8", "ignore").strip().splitlines()
+        return bool(tail) and "interrupted by user" in tail[-1].lower()
+    except Exception:
+        return False
+
+
+class Sessions:
+    def __init__(self, sess_dir: Path):
+        self.dir = sess_dir
+        self.colors = ColorWatcher()
+        self.done_seen: dict = {}
+        self.interrupts: dict = {}
+
+    def load(self, now: float | None = None) -> list[dict]:
+        now = time.time() if now is None else now
+        out = []
+        for p in self.dir.glob("*.json"):
+            try:
+                s = json.loads(p.read_text())
+            except Exception:
+                continue
+            if not pid_alive(s.get("pid")) or now - s.get("updated", now) > 12 * 3600:
+                for q in (p, Path(f"{p}.lock")):
+                    q.unlink(missing_ok=True)
+                continue
+            st = s.get("state", "idle")
+            if st == "done":
+                seen = self.done_seen.setdefault((s["id"], s.get("since")), now)
+                if now - s.get("since", now) > 20 or now - seen > DONE_BURST_SECS:
+                    st = "ready"
+            if st == "thinking" and s.get("transcript"):
+                key = (s["id"], s.get("updated"))
+                if key not in self.interrupts or now - self.interrupts[key][1] > 2:
+                    self.interrupts[key] = (was_interrupted(s["transcript"]), now)
+                if self.interrupts[key][0]:
+                    st = "ready"
+            s["view_state"] = st
+            s["color"] = self.colors.get(s.get("transcript")) or s.get("auto_color")
+            out.append(s)
+        out.sort(key=lambda s: s.get("started", 0))
+        return out
+
+
+def status_key(sessions: list[dict]) -> tuple:
+    full = len(sessions) <= 1
+    return tuple((s["id"], s.get("cwd"), s.get("color"), s["view_state"],
+                  tuple(s.get("tools", [])) if full else None,
+                  int(s.get("turn_secs") or 0) if full else None) for s in sessions)

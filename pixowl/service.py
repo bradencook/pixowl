@@ -77,6 +77,8 @@ class Service:
         self.conn_error, self.backoff = "", 1.0
         try:
             await self.device.brightness(int(self.cfg["display"]["brightness"]))
+            if self.leds_off:
+                await self.device.power(False)
         except DeviceError:
             pass
         self.last_key = None
@@ -140,7 +142,9 @@ class Service:
         self.screen = screen
         self.idle_since = (self.idle_since or now) if screen.kind == "idle" else None
         key = self._key(screen, now)
-        if key != self.last_key and not self._draw.locked():   # a command is mid-draw: let it finish
+        if self.leds_off:                     # `pixowl off`: background activity must not wake the panel
+            await self._ensure_connected()
+        elif key != self.last_key and not self._draw.locked():   # a command is mid-draw: let it finish
             async with self._draw:
                 if await self._ensure_connected():
                     try:
@@ -331,6 +335,7 @@ class Service:
             raise ValueError(f"effect must be one of {', '.join(effects.EFFECTS)}")
         async with self._draw:
             await self._connect_now()
+            await self._wake_for_command()
             now = self.clock()
             self.overlay_ = Overlay(op, dict(params), now + float(secs), f"{op}-{now}")
             screen = decide(self._state(), now)
@@ -400,6 +405,7 @@ class Service:
                 await self._connect_now()
             except DeviceError:
                 return False
+            await self._wake_for_command()
             now = self.clock()
             screen = decide(self._state(), now)
             await self.apply(screen)
@@ -436,7 +442,7 @@ class Service:
 
     async def apply_brightness(self, level: int) -> None:
         """Set the panel brightness now without changing the saved level (used by add-ons)."""
-        if await self._ensure_connected():
+        if not self.leds_off and await self._ensure_connected():
             await self.device.brightness(int(level))
         self.cfg["display"]["_current_brightness"] = int(level)
 
@@ -464,10 +470,24 @@ class Service:
             await self.device.brightness(level)
         cfgmod.save_config(self.cfg)
 
+    @property
+    def leds_off(self) -> bool:
+        return bool(self.state.get("leds_off"))
+
     async def set_power(self, on: bool) -> None:
+        """Off stays off (it's remembered, even across restarts) until `on` or a command you run."""
         self._check_paused()
+        self.state["leds_off"] = not on
+        cfgmod.save_state(self.state)
         await self._connect_now()
         await self.device.power(bool(on))
+        if on:
+            self.last_key = None              # redraw whatever should be showing now
+
+    async def _wake_for_command(self) -> None:
+        """A display command you ran means you want to see it: turn the LEDs back on."""
+        if self.leds_off:
+            await self.set_power(True)
 
     def set_layer(self, name: str, layer: Layer | None) -> None:
         if layer is None:
@@ -485,8 +505,8 @@ class Service:
         self.paused, self.next_connect, self.last_key = False, 0.0, None
 
     async def prepare_exit(self) -> None:
-        """Before leaving for good, hand the panel something it can run alone."""
-        if not self.device.connected:
+        """Before leaving for good, hand the panel something it can run alone (unless it's off)."""
+        if not self.device.connected or self.leds_off:
             return
         pin = self.cfg.get("pinned") or {"kind": "auto"}
         try:
@@ -515,6 +535,7 @@ class Service:
             "connected": bool(self.device.connected), "paused": self.paused,
             "screen": self.screen.kind if self.screen else None,
             "pinned": self.cfg.get("pinned") or {"kind": "auto"}, "idle": d.get("idle"),
+            "power": "off" if self.leds_off else "on",
             "idle_after_min": float(d.get("idle_after_min", 10)),
             "clock_style": d.get("clock_style"),
             "brightness": d.get("_current_brightness", d.get("brightness")),

@@ -329,3 +329,41 @@ async def test_gallery_add_refuses_when_the_panel_gallery_files_are_unknown(svc,
     with pytest.raises(ValueError, match="--add"):
         await svc.set_mode({"kind": "gallery", "items": [png(tmp_path / "new.png", (9, 9, 200))], "add": True})
     assert not [c for c in svc.device.calls if c[0] in ("send_gif", "delete_slot")]
+
+
+async def test_off_stays_off_while_things_happen_in_the_background(svc):
+    await svc.tick()                                   # idle owl drawn
+    await svc.set_power(False)
+    n = len(svc.device.calls)
+    svc.set_layer("claude", Layer("claude", "k2", b"GIF89a"))
+    svc.last_key = None
+    await svc.tick()
+    await svc.apply_brightness(60)                    # e.g. macos_light following the room
+    assert svc.device.calls[n:] == [], svc.device.calls[n:]
+    assert svc.status()["power"] == "off"
+
+
+async def test_reconnecting_while_off_keeps_the_leds_dark(svc):
+    await svc.set_power(False)
+    await svc.device.disconnect()
+    svc.next_connect = 0
+    await svc.tick()
+    assert ("power", (False,)) in svc.device.calls[-2:]
+
+
+async def test_on_redraws_and_a_command_while_off_turns_it_back_on(svc):
+    await svc.set_power(False)
+    await svc.set_power(True)
+    await svc.tick()
+    assert ("play_slots", ([OWL_SLOT],)) in svc.device.calls
+    await svc.set_power(False)
+    await svc.overlay("say", {"text": "hi"}, 5)
+    assert ("power", (True,)) in svc.device.calls[-3:]
+    assert svc.status()["power"] == "on"
+
+
+async def test_shutting_down_while_off_leaves_it_dark(svc):
+    await svc.set_power(False)
+    n = len(svc.device.calls)
+    await svc.prepare_exit()
+    assert svc.device.calls[n:] == []

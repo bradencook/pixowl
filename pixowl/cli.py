@@ -200,7 +200,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("value", nargs="?", metavar="VALUE", help="0-100, auto or manual")
     _cmd(sub, "on", "turn the LEDs on", "Turn the LEDs back on.", "  pixowl on")
     _cmd(sub, "off", "turn the LEDs off (nothing is lost)",
-         "Turn the LEDs off. The pinned mode and gallery are kept for when you turn it back on.", "  pixowl off")
+         "Turn the LEDs off. They stay off (add-ons and idle screens won't wake them) until\n"
+         "pixowl on, or a display command you run (say, show, mode …). Nothing is lost.", "  pixowl off")
     p = _cmd(sub, "preview", "render owl/clock/an effect to a PNG contact sheet",
              "Draw frames to a PNG so you can see them without a panel.\n"
              "WHAT is owl, clock, or an effect: " + ", ".join(effects) + ".",
@@ -234,7 +235,7 @@ def _print_status(st: dict) -> None:
     pin = st.get("pinned") or {}
     lines = [
         f"panel      {'connected' if st.get('connected') else 'not connected'}"
-        + (" (paused)" if st.get("paused") else ""),
+        + (" (paused)" if st.get("paused") else "") + (" — LEDs off, `pixowl on` to wake" if st.get("power") == "off" else ""),
         f"showing    {st.get('screen') or '-'}",
         f"pinned     {pin.get('kind', 'auto')}",
         f"idle       {st.get('idle')} after {st.get('idle_after_min', 10):g} min",

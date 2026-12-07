@@ -48,7 +48,7 @@ Attention layers (e.g. a Claude session that needs you) still break through a pi
 | `pixowl idle [owl\|clock\|gallery] [--after MIN]` | Shown when nothing is active for `--after` minutes (default 10, `0` = right away; stored as `display.idle_after_min`). `gallery` needs a gallery to have been saved; otherwise the clock shows. |
 | `pixowl clock-style [0-8\|custom]` | Default face for clocks. `custom` is pixowl's own face, re-sent every 10 minutes. |
 | `pixowl brightness [0-100\|auto\|manual]` | `auto` needs a brightness add-on (e.g. `macos_light`). |
-| `pixowl on` / `pixowl off` | LEDs on/off. Nothing is lost. |
+| `pixowl on` / `pixowl off` | LEDs on/off. Off stays off (add-ons, idle screens and reconnects won't wake it, and it survives a restart) until `pixowl on` or a display command you run. Nothing is lost. |
 | `pixowl preview owl\|clock\|EFFECT OUT.png` | Render a contact sheet without a panel. |
 
 ## The service

@@ -38,6 +38,12 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
   anything above 30. glowl: gallery 1–29, owl in 30.
   Total storage ceiling beyond 3.5 MB not tested on purpose (unknown full-memory behaviour;
   bad slot data once bootlooped the panel).
+- **Open issue (2026-12-07): saved slots stopped persisting.** After glowl wrote GIFs to the
+  non-existent slot 31 (twice), the 7 gallery slots were gone, and new uploads play only within
+  the connection that uploaded them: after disconnect + reconnect, `playlist [n]` falls back
+  to the built-in clock (also after waiting 20 s connected before disconnecting). Leading
+  theory: writing past slot 30 damaged the slot table. **Never write to slot > 30.**
+  A playlist of empty slots shows the built-in clock.
 - **Do not start rotation with `show_slot(<empty slot>)`.** It only rotates via a firmware
   fallback and often parks on one slot forever. This caused every "stuck on X" bug; content,
   frame count, frame timing, slot position, last-uploaded slot, deletes and power cycles were

@@ -83,3 +83,12 @@ def test_owl_blink_is_closed_lids_not_plumage():
     region = [blink.getpixel((x, y)) for y in range(ey - 3, ey + 4) for x in range(ex - 3, ex + 4)]
     assert owl.OWL_PALETTE["face"] in region and owl.OWL_PALETTE["rim"] in region
     assert owl.OWL_PALETTE["head"] not in region and "lid" not in owl.OWL_PALETTE
+
+
+def test_owl_chest_speckles_are_symmetric_facing_front():
+    frames, _ = owl.owl_frames()
+    im = frames[0].convert("RGB")             # frame 0 faces straight out; column 15 is the centre line
+    for y in range(26, 32):
+        row = [im.getpixel((x, y)) for x in range(32)]
+        for k in range(1, 15):
+            assert row[15 - k] == row[15 + k], f"row {y}, ±{k} from centre"

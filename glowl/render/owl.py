@@ -34,13 +34,17 @@ P = OWL_PALETTE
 
 CX, CY = 15.5, 18.6     # head centre (low, to leave room for the tufts)
 RX, RY = 14.6, 12.9     # silhouette radii (px)
+NECK_Y = CY + 0.5 * RY  # sides go straight down from here
 R0 = 13.0               # surface radius used for the face layout (px of arc per radian)
 EYE_U, EYE_Y = 6.4, 16.4
 EYE_R, PUPIL_R = 4.3, 2.1
 
 
 def _half_width(y: float) -> float:
-    """Head half-width at row y: a squarish superellipse, wider than a circle."""
+    """Head half-width at row y: a squarish superellipse on top; below NECK_Y the sides run
+    straight down as a neck, off the bottom of the panel."""
+    if y > NECK_Y:
+        y = NECK_Y
     dy = (y - CY) / RY
     return RX * max(0.0, 1 - abs(dy) ** 3) ** (1 / 3) if abs(dy) < 1 else 0.0
 

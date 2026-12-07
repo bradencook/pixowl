@@ -64,3 +64,10 @@ def test_owl_plumage_is_blue_so_the_beak_pops():
     r, g, b = owl.OWL_PALETTE["head"]
     br, bg, bb = owl.OWL_PALETTE["beak"]
     assert b > r and b > g and br > bb
+
+
+def test_owl_neck_runs_straight_off_the_bottom():
+    """No curved chin: the bottom rows keep the same width all the way to the panel's edge."""
+    front = owl.owl_frames()[0][0]
+    widths = [sum(front.getpixel((x, y)) != (0, 0, 0) for x in range(32)) for y in range(27, 32)]
+    assert widths[-1] >= 16 and len(set(widths)) == 1

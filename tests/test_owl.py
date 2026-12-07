@@ -4,13 +4,9 @@ from PIL import Image
 
 from glowl.render import owl
 
-HEAD = (6, 0, 26, 15)      # x0, y0, x1, y1 (exclusive) — where the head lives
-BODY = (6, 16, 26, 32)
 
-
-def _region(img, box):
-    x0, y0, x1, y1 = box
-    return [img.getpixel((x, y)) for y in range(y0, y1) for x in range(x0, x1)]
+def _all(img):
+    return [img.getpixel((x, y)) for y in range(32) for x in range(32)]
 
 
 def test_owl_frames_32x32():
@@ -24,14 +20,21 @@ def test_owl_loop_length():
     assert 9000 <= sum(durs) <= 13000
 
 
+def test_owl_is_a_big_head():
+    """Head only: the front view fills most of the panel, with big detailed eyes."""
+    front = owl.owl_frames()[0][0]
+    lit = [(x, y) for y in range(32) for x in range(32) if front.getpixel((x, y)) != (0, 0, 0)]
+    xs, ys = [p[0] for p in lit], [p[1] for p in lit]
+    assert max(xs) - min(xs) >= 27 and max(ys) - min(ys) >= 24
+    assert _all(front).count(owl.OWL_PALETTE["eye"]) >= 30      # two eyes, each ~4px across
+
+
 def test_owl_head_turn_has_back_view():
     frames, _ = owl.owl_frames()
     eye, beak = owl.OWL_PALETTE["eye"], owl.OWL_PALETTE["beak"]
-    front_body = _region(frames[0], BODY)
-    backs = [f for f in frames if eye not in _region(f, HEAD) and beak not in _region(f, HEAD)
-             and _region(f, BODY) == front_body]
-    assert backs, "expected a back-of-head frame with no eyes and an unchanged body"
-    assert eye in _region(frames[0], HEAD)
+    backs = [f for f in frames if eye not in _all(f) and beak not in _all(f)]
+    assert backs, "expected a back-of-head frame with no eyes and no beak"
+    assert eye in _all(frames[0]) and beak in _all(frames[0])
 
 
 def test_owl_gif_small():

@@ -3,7 +3,9 @@
 Status: **approved** 2026-12-07 · repo: github.com/bradencook/glowl (public, MIT)
 
 Name: **glowl** (glow + owl — owls carry messages). Package, repo and CLI command are all `glowl`;
-mascot is a little pixel owl (message-arrived animation, possible default idle). Name checked free
+mascot is an original pixel owl; its **head turning a full 360°** is the default idle animation
+(stored on the panel in reserved slot 30, so it runs with nothing connected) and the logo.
+Braden's reference GIF is motion inspiration only — not traced or copied. Name checked free
 on PyPI and GitHub on 2026-12-07.
 
 ## Intent
@@ -136,7 +138,7 @@ docs/  tests/  examples/    (examples/ holds generic sample art only)
   3. **Pinned base mode** (clock/gallery/show/playlist/effect/say) — if set, ordinary add-on
      layers (e.g. Claude thinking/done) do NOT show.
   4. **No pinned mode ("auto")**: the highest-priority active add-on layer (Claude session
-     tiles), else **idle** (clock|gallery).
+     tiles), else **idle** (owl — default — | clock | gallery).
   An add-on layer is *active* while it says so; add-ons report activity, and the core falls to
   idle after `idle_after_min` with no active layer (today: 10 min). "status" stops being a core
   mode: it is just "auto" with the Claude add-on installed.

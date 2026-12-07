@@ -1,0 +1,94 @@
+# glowl HTTP API
+
+The service listens on `http://127.0.0.1:7695` (`[api]` in config.toml). Everything the CLI
+does goes through this API, so a web app or script can do the same. Bodies and responses are
+JSON. The Python client is `glowl.client.Client`.
+
+## Security
+
+- By default it binds to loopback only.
+- To listen on a network (`host = "0.0.0.0"`), set `api.token`. The service refuses to start
+  on a non-loopback host without one. Every request must then send
+  `Authorization: Bearer <token>`.
+- File **paths** are accepted only from the same machine. Remote callers upload images as
+  base64 (`image_b64` + `filename`, at most 20 MB).
+
+## Errors
+
+| Status | Body | Meaning |
+|---|---|---|
+| 400 | `{"error": "…"}` | Bad input: unknown op/kind, invalid image, value out of range, bad JSON. |
+| 401 | `{"error": "missing or wrong token"}` | Token configured and not sent or wrong. |
+| 409 | `{"error": "paused"}` | `glowl service pause` is active; resume first. |
+| 503 | `{"error": "panel not reachable"}` | Bluetooth connect failed (panel off, out of range, or held by the phone app). |
+
+## Endpoints
+
+### `GET /v1/status`
+
+```json
+{
+  "connected": true, "paused": false,
+  "screen": "idle",
+  "pinned": {"kind": "auto"},
+  "idle": "owl", "clock_style": 1,
+  "brightness": 20, "brightness_mode": "manual",
+  "address": "…", "error": "", "warnings": [],
+  "addons": {"claude": "ok"}, "addon_errors": {},
+  "gallery_count": 7
+}
+```
+`screen` is one of `attention`, `overlay`, `pinned`, `layer`, `idle`, or `null` before the
+first draw.
+
+### `POST /v1/overlay`: a short moment, then back
+
+```json
+{"op": "say", "text": "lunch is here", "color": "ff8800", "rainbow": 0, "anim": "scroll_left", "secs": 8}
+{"op": "emoji", "text": "🎉", "secs": 6}
+{"op": "show", "image_b64": "R0lGOD…", "filename": "cat.gif", "fit": "crop", "knockout": true, "secs": 10}
+{"op": "effect", "name": "fire", "secs": 10}
+{"op": "clock", "style": 3, "secs": 15}
+```
+`secs` defaults to 8. Returns `{"ok": true}`.
+
+### `PUT /v1/mode`: pin what the panel shows
+
+```json
+{"kind": "auto"}
+{"kind": "clock", "style": "custom"}
+{"kind": "show", "image_b64": "…", "filename": "logo.png", "knockout": false, "fit": "crop"}
+{"kind": "gallery", "uploads": [{"image_b64": "…", "filename": "a.gif"}], "every": 30,
+ "shuffle": false, "knockout": false, "fit": "crop", "tempo": 1.0, "add": false}
+{"kind": "playlist", "items": ["/local/path/a.gif"], "every": 30}
+{"kind": "effect", "name": "plasma"}
+{"kind": "say", "text": "OPEN", "color": "28e678"}
+```
+Returns `{"ok": true, "applied": true}`. `applied` is `false` when the mode was saved but the
+panel was unreachable. It is applied on reconnect.
+
+### `PUT /v1/idle`
+`{"kind": "owl" | "clock" | "gallery"}`
+
+### `PUT /v1/clock-style`
+`{"style": 0-8 | "custom"}`
+
+### `PUT /v1/brightness`
+`{"level": 0-100}` and/or `{"mode": "auto" | "manual"}`
+
+### `PUT /v1/power`
+`{"on": true | false}`
+
+### `POST /v1/layers/{name}` / `DELETE /v1/layers/{name}`
+
+For external tools that want a live layer without writing an add-on:
+
+```json
+{"gif_b64": "…32x32 GIF…", "key": "build-42", "attention": false, "active": true, "priority": 0}
+```
+`key` identifies the content (same key = no re-send). Active layers show in `auto` mode;
+`attention` layers break through anything pinned. Higher `priority` wins.
+
+### `POST /v1/service/{pause|resume|stop}`
+
+`pause` releases Bluetooth (the phone app can connect); `resume` takes it back; `stop` exits.

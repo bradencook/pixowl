@@ -4,18 +4,29 @@ glowl stands on the shoulders of people who reverse-engineered these panels firs
 
 ## Libraries we depend on
 
-- **[pypixelcolor](https://github.com/lucagoc/pypixelcolor)** by lucagoc (MIT) — Bluetooth
+- **[pypixelcolor](https://github.com/lucagoc/pypixelcolor)** by lucagoc (MIT): Bluetooth
   transport, framing, text rendering. glowl uses it for every panel connection.
 
 ## Protocol references
 
-- **[cagcoach/ha-ipixel-color](https://github.com/cagcoach/ha-ipixel-color)** — its protocol notes
+- **[Almo7aya/openipixelcolor](https://github.com/Almo7aya/openipixelcolor)** (GPL-2.0):
+  its `docs/PROTOCOL.md` is the most complete written description of the protocol. glowl
+  uses it as a reference only (no code copied); facts were re-verified on stock firmware
+  (`docs/DEVICE_NOTES.md`).
+- **[cagcoach/ha-ipixel-color](https://github.com/cagcoach/ha-ipixel-color)**: its protocol notes
   document program mode `0x8008` as a list of slots, which matches the playlist command glowl
   uses to rotate saved slots (`glowl/protocol.py`).
 
 ## Ideas and patterns
 
-- **[ipixel-bridge](https://github.com/hmerrett/ipixel-bridge)** by hmerrett (MIT) — the idea of a
-  simulated panel for developing and testing without hardware (`FakeDevice` in `glowl/device.py`).
-- **ipixel-bridge** also inspired the optional bearer-token auth for exposing the local API on a
-  network (`glowl/api.py`), and running as a systemd service (`glowl/servicemgr.py`).
+- **[ipixel-bridge](https://github.com/hmerrett/ipixel-bridge)** by hmerrett (MIT): the idea of a
+  simulated panel for developing and testing without hardware (`FakeDevice` in `glowl/device.py`),
+  optional bearer-token auth for exposing the local API on a network (`glowl/api.py`), and
+  running as a systemd service (`glowl/servicemgr.py`).
+- **[sphings79/ha-ble-led-pixel-display](https://github.com/sphings79/ha-ble-led-pixel-display)**
+  (GPL-3.0): ideas only (screen layouts, icon use). None of its code or bundled art is used.
+
+## Art
+
+The owl and all built-in animations are original to glowl. The owl's head turn was loosely
+inspired by the classic "owl rotating its head" motion; no frames were traced or copied.

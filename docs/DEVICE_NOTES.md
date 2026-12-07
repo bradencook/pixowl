@@ -45,7 +45,7 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
 ## GIF encoding that works well
 
 - 32x32, shared global palette, no dithering, disposal 1. Pillow merges identical frames — to
-  hold a still for N s, alternate an invisible palette-mirror pixel (`render._encode_hold`).
+  hold a still for N s, alternate an invisible palette-mirror pixel (`glowl.render.gif.encode_hold`).
 - Background knockout: flood-fill the dominant border colour; also remove enclosed pockets of
   it unless it's near-white (keeps Snoopy's white body).
 - The library's own `send_image` re-encodes GIFs per-frame (~4x bigger); send raw bytes instead.
@@ -58,7 +58,7 @@ to a built-in face before disconnecting for good.
 
 ## Host-side (macOS) notes
 
-- BLE permission belongs to the terminal app that spawns the daemon.
+- BLE permission belongs to the app that starts the service (the terminal, or launchd for a login service — see the hardware checklist).
 - Ambient light: `/usr/libexec/corebrightnessdiag status-info` → `AggregatedLux`.
 - Keep-awake while working: `caffeinate -s -w <pid>` (AC only; doesn't stop manual sleep).
 - Claude Code `/color` is readable from the transcript (`agent-color`) but cannot be set by hooks.

@@ -324,11 +324,12 @@ async def test_gallery_add_keeps_the_saved_gallery_even_when_something_else_is_p
     assert ("play_slots", ([1, 2, 3, 4],)) in after
 
 
-async def test_gallery_add_refuses_when_the_panel_gallery_files_are_unknown(svc, tmp_path):
+async def test_gallery_add_works_on_a_gallery_saved_by_an_older_pixowl(svc, tmp_path):
     svc.state["gallery_count"] = 7                 # saved by an older pixowl: no file list
-    with pytest.raises(ValueError, match="--add"):
-        await svc.set_mode({"kind": "gallery", "items": [png(tmp_path / "new.png", (9, 9, 200))], "add": True})
-    assert not [c for c in svc.device.calls if c[0] in ("send_gif", "delete_slot")]
+    await svc.set_mode({"kind": "gallery", "items": [png(tmp_path / "new.png", (9, 9, 200))], "add": True})
+    assert not [c for c in svc.device.calls if c[0] == "delete_slot"]
+    assert [c[1][1] for c in svc.device.calls if c[0] == "send_gif"] == [8]
+    assert ("play_slots", (list(range(1, 9)),)) in svc.device.calls
 
 
 async def test_off_stays_off_while_things_happen_in_the_background(svc):
@@ -367,3 +368,83 @@ async def test_shutting_down_while_off_leaves_it_dark(svc):
     n = len(svc.device.calls)
     await svc.prepare_exit()
     assert svc.device.calls[n:] == []
+
+
+async def _three(svc, tmp_path):
+    files = [png(tmp_path / f"{n}.png", (60 * i, 10, 10)) for i, n in enumerate(("cat", "dog", "owl"), 1)]
+    await svc.set_mode({"kind": "gallery", "items": files, "every": 30})
+    return files
+
+
+async def test_gallery_lists_slots_with_the_original_file_names(svc, tmp_path):
+    await _three(svc, tmp_path)
+    assert svc.gallery_list() == [{"slot": 1, "name": "cat.png"}, {"slot": 2, "name": "dog.png"},
+                                  {"slot": 3, "name": "owl.png"}]
+
+
+async def test_removing_one_image_leaves_the_others_alone(svc, tmp_path):
+    await _three(svc, tmp_path)
+    n = len(svc.device.calls)
+    await svc.gallery_remove([2])
+    assert svc.device.calls[n:] == [("delete_slot", (2,)), ("play_slots", ([1, 3],))]
+    assert [i["name"] for i in svc.gallery_list()] == ["cat.png", "owl.png"]
+
+
+async def test_adding_after_a_remove_fills_the_gap(svc, tmp_path):
+    await _three(svc, tmp_path)
+    await svc.gallery_remove([2])
+    n = len(svc.device.calls)
+    await svc.set_mode({"kind": "gallery", "items": [png(tmp_path / "fox.png", (9, 99, 9))], "add": True})
+    assert [c[1][1] for c in svc.device.calls[n:] if c[0] == "send_gif"] == [2]
+    assert ("play_slots", ([1, 2, 3],)) in svc.device.calls[n:]
+    assert svc.gallery_list()[1] == {"slot": 2, "name": "fox.png"}
+
+
+async def test_removing_while_something_else_shows_does_not_take_over_the_screen(svc, tmp_path):
+    await _three(svc, tmp_path)
+    await svc.set_mode({"kind": "owl"})
+    n = len(svc.device.calls)
+    await svc.gallery_remove([1])
+    assert svc.device.calls[n:] == [("delete_slot", (1,))]
+
+
+async def test_removing_the_last_image_unpins_the_gallery(svc, tmp_path):
+    f = png(tmp_path / "a.png", (9, 9, 9))
+    await svc.set_mode({"kind": "gallery", "items": [f]})
+    await svc.gallery_remove([1])
+    assert svc.gallery_list() == [] and svc.cfg["pinned"]["kind"] == "auto"
+
+
+async def test_removing_a_slot_that_is_not_in_the_gallery_explains(svc, tmp_path):
+    await _three(svc, tmp_path)
+    with pytest.raises(ValueError, match="slot 9"):
+        await svc.gallery_remove([9])
+    assert not [c for c in svc.device.calls if c[0] == "delete_slot"]
+
+
+async def test_adding_more_than_fits_is_refused(svc, tmp_path):
+    await _three(svc, tmp_path)
+    f = png(tmp_path / "x.png", (1, 2, 3))
+    with pytest.raises(ValueError, match="room for 26"):
+        await svc.set_mode({"kind": "gallery", "items": [f] * 27, "add": True})
+
+
+async def test_an_add_cut_short_by_a_dropped_panel_resumes_without_duplicates(svc, tmp_path):
+    await _three(svc, tmp_path)
+    new = [png(tmp_path / f"n{i}.png", (5, 5, 40 * i)) for i in range(1, 4)]
+    real_send = svc.device._inner.send_gif          # the inner device: the proxy's lock is already held
+    sent = []
+
+    async def flaky(data, slot=0, timeout=0):
+        if len(sent) == 1:
+            raise DeviceError("dropped")
+        sent.append(slot)
+        return await real_send(data, slot=slot, timeout=timeout)
+    svc.device.send_gif = flaky
+    with pytest.raises(DeviceError):
+        await svc.set_mode({"kind": "gallery", "items": new, "add": True})
+    svc.device.send_gif = real_send
+    svc.last_key = None
+    await svc.tick()
+    assert sorted(svc.device.slots) == [1, 2, 3, 4, 5, 6] + ([30] if 30 in svc.device.slots else [])
+    assert [i["name"] for i in svc.gallery_list()][3:] == ["n1.png", "n2.png", "n3.png"]

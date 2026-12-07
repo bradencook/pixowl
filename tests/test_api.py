@@ -141,3 +141,18 @@ async def test_idle_route_takes_a_timeout(aiohttp_client, svc):
     assert (await c.put("/v1/idle", json={"after_min": 3})).status == 200
     assert svc.cfg["display"]["idle_after_min"] == 3
     assert (await c.put("/v1/idle", json={"after_min": "soon"})).status == 400
+
+
+async def test_gallery_list_and_remove_routes(aiohttp_client, svc, tmp_path):
+    files = []
+    for i, n in enumerate(("cat", "dog"), 1):
+        Image.new("RGB", (32, 32), (90 * i, 9, 9)).save(tmp_path / f"{n}.png")
+        files.append(str(tmp_path / f"{n}.png"))
+    c = await aiohttp_client(api.create_app(svc))
+    assert (await c.put("/v1/mode", json={"kind": "gallery", "items": files})).status == 200
+    r = await c.get("/v1/gallery")
+    assert (await r.json())["items"] == [{"slot": 1, "name": "cat.png"}, {"slot": 2, "name": "dog.png"}]
+    assert (await c.post("/v1/gallery/remove", json={"slots": [1]})).status == 200
+    assert (await (await c.get("/v1/gallery")).json())["items"] == [{"slot": 2, "name": "dog.png"}]
+    assert (await c.post("/v1/gallery/remove", json={"slots": [7]})).status == 400
+    assert (await c.post("/v1/gallery/remove", json={"slots": "1"})).status == 400

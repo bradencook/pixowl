@@ -61,7 +61,7 @@ async def test_migrate_copies_pinned_items_and_keeps_hashes(tmp_home, tmp_path):
     dev = FakeDevice()
     await dev.connect()
     svc = Service(cfg, state, dev)
-    await svc.sync_gallery(cfg["pinned"])
+    await svc.draw_pinned(cfg["pinned"])          # an older-style pin with items: same hashes, no uploads
     assert not [c for c in dev.calls if c[0] == "send_gif"]
     assert ("play_slots", ([1, 2],)) in dev.calls
 

@@ -30,7 +30,7 @@ Every command explains its options, names and defaults: `pixowl COMMAND --help`.
 | Command | Notes |
 |---|---|
 | `pixowl mode owl` | The owl, right now. |
-| `pixowl mode auto` | Default: add-on layers (e.g. Claude sessions) when active, idle screen otherwise. |
+| `pixowl unpin` (= `pixowl mode auto`) | Back to the default: add-on screens (e.g. Claude sessions) when active, the idle screen otherwise. Nothing is pinned by default. |
 | `pixowl mode clock [--style 0-8\|custom]` | |
 | `pixowl mode show FILE [--fit] [--knockout]` | The file is copied, so moving the original is fine. |
 | `pixowl mode gallery FILES/DIRS… [--every S] [--shuffle] [--knockout] [--fit] [--tempo T] [--add]` | Up to 29 items, saved **on the panel**. Keeps rotating with the computer asleep or the panel unplugged. Only changed items are re-uploaded (uploads run about 5 KB/s). `--tempo 0.6` slows animations; `--add` appends. With no files, plays the gallery already on the panel without uploading anything. |
@@ -40,6 +40,17 @@ Every command explains its options, names and defaults: `pixowl COMMAND --help`.
 | `pixowl mode emoji E` | |
 
 Attention layers (e.g. a Claude session that needs you) still break through a pinned mode.
+
+## The gallery (saved on the panel)
+
+| Command | Notes |
+|---|---|
+| `pixowl gallery` | List what's in each slot. Images saved by an older pixowl show as `(unknown file)`. |
+| `pixowl gallery play` | Show the gallery (same as `pixowl mode gallery`). |
+| `pixowl gallery add FILES/DIRS… [--every S] [--knockout] [--fit] [--tempo T]` | Upload into free slots, filling gaps first. The others stay as they are. |
+| `pixowl gallery remove SLOT…` | Delete images by slot number. Nothing else moves or re-uploads. |
+
+`pixowl mode gallery FILES/DIRS…` replaces the whole gallery.
 
 ## Idle and appearance
 

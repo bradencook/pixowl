@@ -183,6 +183,18 @@ def create_app(service: Service, token: str = "") -> web.Application:
         await service.set_brightness(b.get("level"), b.get("mode"))
         return web.json_response({"ok": True})
 
+    @r.get("/v1/gallery")
+    async def gallery(request):
+        return web.json_response({"items": service.gallery_list()})
+
+    @r.post("/v1/gallery/remove")
+    async def gallery_remove(request):
+        slots = (await _body(request)).get("slots")
+        if not isinstance(slots, list) or not slots or not all(isinstance(x, int) for x in slots):
+            raise BadRequest("slots must be a list of slot numbers, e.g. [2, 5]")
+        await service.gallery_remove(slots)
+        return web.json_response({"ok": True})
+
     @r.put("/v1/power")
     async def power(request):
         await service.set_power(bool((await _body(request)).get("on", True)))

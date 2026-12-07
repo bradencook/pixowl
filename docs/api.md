@@ -85,6 +85,14 @@ panel was unreachable. It is applied on reconnect.
 ### `PUT /v1/brightness`
 `{"level": 0-100}` and/or `{"mode": "auto" | "manual"}`
 
+### `GET /v1/gallery`
+`{"items": [{"slot": 1, "name": "cat.gif"}, {"slot": 4, "name": null}]}`. Slots can have gaps;
+`name` is null for images saved by an older pixowl.
+
+### `POST /v1/gallery/remove`
+`{"slots": [2, 5]}`. Deletes those slots and keeps the rest playing. 400 if a slot isn't in the
+gallery. To add, use `PUT /v1/mode` with `"kind": "gallery", "add": true`.
+
 ### `PUT /v1/power`
 `{"on": true | false}`
 

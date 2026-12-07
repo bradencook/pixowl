@@ -184,3 +184,44 @@ def test_mode_gallery_with_no_files_asks_for_the_saved_one(calls):
     assert cli.main(["mode", "gallery"]) == 0
     m, path, body = calls[-1]
     assert (m, path, body["kind"], body["items"]) == ("PUT", "/v1/mode", "gallery", [])
+
+
+@pytest.fixture
+def gallery_calls(calls, monkeypatch):
+    real = calls.fake
+
+    def fake(self, method, path, body=None, timeout=20):
+        if path == "/v1/gallery":
+            calls.append((method, path, body))
+            return {"items": [{"slot": 1, "name": "cat.gif"}, {"slot": 4, "name": None}]}
+        return real(self, method, path, body, timeout)
+    monkeypatch.setattr(Client, "request", fake)
+    return calls
+
+
+def test_gallery_lists_slots(gallery_calls, capsys):
+    assert cli.main(["gallery"]) == 0
+    out = capsys.readouterr().out
+    assert " 1  cat.gif" in out and " 4  (unknown file)" in out
+
+
+def test_gallery_remove_add_play(gallery_calls, tmp_path):
+    cli.main(["gallery", "remove", "2", "5"])
+    assert gallery_calls[-1] == ("POST", "/v1/gallery/remove", {"slots": [2, 5]})
+    (tmp_path / "a.gif").write_bytes(b"x")
+    cli.main(["gallery", "add", str(tmp_path / "a.gif"), "--every", "20"])
+    m, path, body = gallery_calls[-1]
+    assert (m, path, body["kind"], body["add"], body["every"]) == ("PUT", "/v1/mode", "gallery", True, 20)
+    cli.main(["gallery", "play"])
+    assert gallery_calls[-1] == ("PUT", "/v1/mode", {"kind": "gallery"})
+
+
+def test_unpin(calls):
+    assert cli.main(["unpin"]) == 0
+    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "auto"})
+
+
+def test_status_says_what_auto_means(calls, capsys):
+    cli.main(["status"])
+    out = capsys.readouterr().out
+    assert "nothing" in out and "add-on screens" in out and "owl after 10 min" in out

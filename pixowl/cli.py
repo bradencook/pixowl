@@ -145,7 +145,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     kinds = ["auto", "owl", "clock", "gallery", "show", "playlist", "effect", "say", "emoji"]
     p = _cmd(sub, "mode", "pin what the panel shows until changed",
-             "Pin something so it stays up. With no KIND, print what's pinned.\n\n"
+             "Pin something so it stays up instead of the normal (auto) behaviour.\n"
+             "Nothing is pinned by default; pixowl unpin goes back to that. With no KIND, print what's pinned.\n\n"
              "  auto       default: add-on screens (e.g. Claude sessions) when active, idle screen otherwise\n"
              "  owl        the owl, right now\n"
              "  clock      a clock (--style)\n"
@@ -176,6 +177,28 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--add", action="store_true", help="add to the gallery on the panel (or the current playlist); without it, the files you give replace it")
     p.add_argument("--style", type=_style, metavar="0-8|custom", help="clock: " + style_help)
     text_opts(p)
+
+    _cmd(sub, "unpin", "back to normal: stop showing the pinned thing",
+         "Go back to auto, the default: add-on screens (e.g. Claude sessions) while they're active,\n"
+         "then the idle screen. Same as pixowl mode auto.", "  pixowl unpin")
+
+    p = _cmd(sub, "gallery", "list, add to, remove from or play the images saved on the panel",
+             "The gallery is up to 29 images saved on the panel itself. The panel plays them in slot\n"
+             "order on its own, even with this computer asleep.\n\n"
+             "  (nothing)        list what's in each slot\n"
+             "  play             show the gallery (same as pixowl mode gallery)\n"
+             "  add FILES        upload into free slots; the others stay as they are\n"
+             "  remove SLOT...   delete images by slot number; nothing else is re-uploaded\n\n"
+             "To replace the whole gallery: pixowl mode gallery FILES/FOLDERS",
+             "  pixowl gallery\n  pixowl gallery remove 3\n  pixowl gallery add ~/Pictures/new.gif --knockout\n"
+             "  pixowl gallery play")
+    p.add_argument("action", nargs="?", choices=["list", "play", "add", "remove"], metavar="ACTION",
+                   help="list (default), play, add or remove")
+    p.add_argument("args", nargs="*", metavar="ARG", help="add: files/folders; remove: slot numbers")
+    p.add_argument("--every", type=float, default=30, help="add: seconds each new image shows (minimum 5)")
+    p.add_argument("--knockout", action="store_true", help="add: turn a solid background colour black")
+    p.add_argument("--fit", action="store_true", help="add: letterbox instead of cropping to fill")
+    p.add_argument("--tempo", type=float, help="add: animation speed, 0.6 = slower, 1 = as made")
 
     p = _cmd(sub, "idle", "what shows when nothing is happening, and after how long",
              "In auto mode, add-on screens (e.g. a Claude session) stay up while they're active and for\n"
@@ -236,9 +259,10 @@ def _print_status(st: dict) -> None:
     lines = [
         f"panel      {'connected' if st.get('connected') else 'not connected'}"
         + (" (paused)" if st.get("paused") else "") + (" — LEDs off, `pixowl on` to wake" if st.get("power") == "off" else ""),
-        f"showing    {st.get('screen') or '-'}",
-        f"pinned     {pin.get('kind', 'auto')}",
-        f"idle       {st.get('idle')} after {st.get('idle_after_min', 10):g} min",
+        f"showing    {st.get('showing') or st.get('screen') or '-'}",
+        "pinned     " + (f"{pin.get('kind')} — pixowl unpin to go back to auto" if pin.get("kind", "auto") != "auto"
+                         else f"nothing (auto): add-on screens when active, "
+                              f"{st.get('idle')} after {st.get('idle_after_min', 10):g} min idle"),
         f"brightness {st.get('brightness')} ({st.get('brightness_mode', 'manual')})",
     ]
     if st.get("gallery_count"):
@@ -344,6 +368,12 @@ def _dispatch(a, cfg) -> int:
         r = c.request("PUT", "/v1/mode", body, timeout=3600)   # a gallery upload runs ~5 KB/s
         print(f"mode → {a.kind}" + ("" if r.get("applied", True) else " (saved; the panel isn't reachable right now)"))
         return 0
+    elif cmd == "unpin":
+        c.request("PUT", "/v1/mode", {"kind": "auto"})
+        print("unpinned — back to auto")
+        return 0
+    elif cmd == "gallery":
+        return _gallery(a, c)
     elif cmd == "idle":
         if not a.kind and a.after is None:
             st = c.request("GET", "/v1/status")
@@ -367,6 +397,40 @@ def _dispatch(a, cfg) -> int:
         c.request("PUT", "/v1/brightness", body)
     elif cmd in ("on", "off"):
         c.request("PUT", "/v1/power", {"on": cmd == "on"})
+    print("ok")
+    return 0
+
+
+def _gallery(a, c) -> int:
+    act = a.action or "list"
+    if act == "list":
+        items = c.request("GET", "/v1/gallery").get("items") or []
+        if not items:
+            print("no gallery saved on the panel yet — pixowl mode gallery FILES/FOLDERS")
+        for it in items:
+            print(f"{it['slot']:>3}  {it.get('name') or '(unknown file)'}")
+        return 0
+    if act == "play":
+        c.request("PUT", "/v1/mode", {"kind": "gallery"})
+    elif act == "remove":
+        try:
+            slots = [int(x) for x in a.args]
+        except ValueError:
+            raise ValueError("remove takes slot numbers, e.g. pixowl gallery remove 3") from None
+        if not slots:
+            raise ValueError("which slot? see the numbers in pixowl gallery")
+        c.request("POST", "/v1/gallery/remove", {"slots": slots})
+    else:
+        if not a.args:
+            raise ValueError("add which files? e.g. pixowl gallery add ~/Pictures/new.gif")
+        body = {"kind": "gallery", "items": _files(a.args), "add": True, "every": a.every,
+                "knockout": a.knockout, "fit": "fit" if a.fit else "crop"}
+        if a.tempo is not None:
+            body["tempo"] = a.tempo
+        r = c.request("PUT", "/v1/mode", body, timeout=3600)   # uploads run ~5 KB/s
+        if not r.get("applied", True):
+            print("saved; it will upload when the panel is reachable")
+            return 0
     print("ok")
     return 0
 

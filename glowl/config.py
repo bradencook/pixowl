@@ -62,6 +62,10 @@ def _public(d):
 
 
 def save_config(cfg: dict, path: Path | None = None) -> None:
+    """Write the config. Refuses while the file on disk is broken: `cfg` is then only defaults,
+    and writing it would silently wipe the user's settings (address, token, ...)."""
+    if cfg.get("_error"):
+        raise ValueError(f"config.toml has an error; fix it first (nothing was saved): {cfg['_error']}")
     _atomic_write(path or paths.config_path(), tomli_w.dumps(_public(cfg)).encode())
 
 

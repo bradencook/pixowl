@@ -12,3 +12,8 @@ glowl stands on the shoulders of people who reverse-engineered these panels firs
 - **[cagcoach/ha-ipixel-color](https://github.com/cagcoach/ha-ipixel-color)** — its protocol notes
   document program mode `0x8008` as a list of slots, which matches the playlist command glowl
   uses to rotate saved slots (`glowl/protocol.py`).
+
+## Ideas and patterns
+
+- **[ipixel-bridge](https://github.com/hmerrett/ipixel-bridge)** by hmerrett (MIT) — the idea of a
+  simulated panel for developing and testing without hardware (`FakeDevice` in `glowl/device.py`).

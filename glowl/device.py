@@ -1,0 +1,190 @@
+"""The panel link. `BleDevice` talks to real hardware through pypixelcolor; `FakeDevice` records
+everything for tests and for developing without a panel (idea credited to ipixel-bridge's demo
+mode in CREDITS.md). All use of pypixelcolor internals lives in BleDevice only."""
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Protocol
+
+from glowl import protocol
+
+log = logging.getLogger("glowl.device")
+
+
+class DeviceError(Exception):
+    """The panel could not be reached or rejected a command."""
+
+
+class Device(Protocol):
+    connected: bool
+
+    async def connect(self) -> None: ...
+    async def disconnect(self) -> None: ...
+    async def send_raw(self, cmd: bytes, timeout: float = 12) -> None: ...
+    async def send_gif(self, data: bytes, slot: int = 0, timeout: float = 30) -> None: ...
+    async def play_slots(self, slots: Sequence[int]) -> None: ...
+    async def delete_slot(self, n: int) -> None: ...
+    async def clock(self, style: int, show_date: bool, h24: bool) -> None: ...
+    async def text(self, text: str, color: str = "ffffff", rainbow: int = 0, anim: str = "scroll_left",
+                   speed: int = 75, bg: str | None = None) -> None: ...
+    async def brightness(self, level: int) -> None: ...
+    async def power(self, on: bool) -> None: ...
+    async def set_time(self) -> None: ...
+
+
+class BleDevice:
+    def __init__(self, address: str, connect_timeout: float = 20):
+        self.address, self.connect_timeout = address, connect_timeout
+        self.client = None
+
+    @property
+    def connected(self) -> bool:
+        return self.client is not None
+
+    async def connect(self) -> None:
+        if self.client:
+            return
+        from pypixelcolor import AsyncClient
+        client = AsyncClient(self.address)
+        try:
+            await asyncio.wait_for(client.connect(), self.connect_timeout)
+        except Exception as e:
+            try:
+                await client.disconnect()
+            except Exception:
+                pass
+            raise DeviceError(f"panel not reachable ({type(e).__name__})") from e
+        self.client = client
+
+    async def disconnect(self) -> None:
+        c, self.client = self.client, None
+        if c:
+            try:
+                await asyncio.wait_for(c.disconnect(), 5)
+            except Exception:
+                pass
+
+    async def _run(self, plan_fn, timeout: float):
+        if not self.client:
+            raise DeviceError("not connected")
+        try:
+            await asyncio.wait_for(self.client._session.execute_command(plan_fn), timeout)
+        except Exception as e:
+            await self.disconnect()
+            raise DeviceError(f"command failed ({type(e).__name__}: {e})") from e
+
+    async def _call(self, name: str, *a, timeout: float = 12, **kw):
+        if not self.client:
+            raise DeviceError("not connected")
+        try:
+            await asyncio.wait_for(getattr(self.client, name)(*a, **kw), timeout)
+        except Exception as e:
+            await self.disconnect()
+            raise DeviceError(f"{name} failed ({type(e).__name__}: {e})") from e
+
+    async def send_raw(self, cmd: bytes, timeout: float = 12) -> None:
+        from pypixelcolor.lib.transport.send_plan import single_window_plan
+        await self._run(lambda: single_window_plan("raw", cmd), timeout)
+
+    async def send_gif(self, data: bytes, slot: int = 0, timeout: float = 30) -> None:
+        from pypixelcolor.commands.send_image import _build_send_plan
+        await self._run(lambda: _build_send_plan(data, True, plan_name="raw_gif", save_slot=slot), timeout)
+
+    async def play_slots(self, slots: Sequence[int]) -> None:
+        await self.send_raw(protocol.playlist(slots))
+
+    async def delete_slot(self, n: int) -> None:
+        await self.send_raw(protocol.delete_slot(n))
+
+    async def clock(self, style: int, show_date: bool, h24: bool) -> None:
+        await self.send_raw(protocol.clock_mode(style, h24, show_date, datetime.now()))
+
+    async def text(self, text, color="ffffff", rainbow=0, anim="scroll_left", speed=75, bg=None) -> None:
+        await self._call("send_text", text, animation=anim, color=color, rainbow_mode=int(rainbow),
+                         speed=int(speed), bg_color=bg)
+
+    async def brightness(self, level: int) -> None:
+        await self._call("set_brightness", max(0, min(100, int(level))))
+
+    async def power(self, on: bool) -> None:
+        await self._call("set_power", bool(on))
+
+    async def set_time(self) -> None:
+        """The panel replies with device info instead of an ACK, so a timeout here is success."""
+        from pypixelcolor.lib.transport.send_plan import single_window_plan
+        if not self.client:
+            raise DeviceError("not connected")
+        try:
+            await asyncio.wait_for(self.client._session.execute_command(
+                lambda: single_window_plan("set_time", protocol.set_time(datetime.now()))), 4)
+        except (asyncio.TimeoutError, TimeoutError):
+            pass
+
+
+class FakeDevice:
+    """In-memory panel. Mirrors firmware quirks we rely on: playing only empty slots is ignored."""
+
+    def __init__(self, fail_connect: bool = False):
+        self.fail_connect = fail_connect
+        self.connected = False
+        self.calls: list[tuple[str, tuple]] = []
+        self.slots: dict[int, bytes] = {}
+        self.last_gif: bytes | None = None
+        self.playing: list[int] = []
+
+    def _need(self):
+        if not self.connected:
+            raise DeviceError("not connected")
+
+    async def connect(self) -> None:
+        if self.fail_connect:
+            raise DeviceError("panel not reachable (fake)")
+        self.connected = True
+
+    async def disconnect(self) -> None:
+        self.connected = False
+
+    async def send_raw(self, cmd: bytes, timeout: float = 12) -> None:
+        self._need(); self.calls.append(("send_raw", (cmd,)))
+
+    async def send_gif(self, data: bytes, slot: int = 0, timeout: float = 30) -> None:
+        self._need(); self.calls.append(("send_gif", (len(data), slot)))
+        self.last_gif = data
+        if slot:
+            self.slots[slot] = data
+
+    async def play_slots(self, slots) -> None:
+        self._need(); self.calls.append(("play_slots", (list(slots),)))
+        if any(s in self.slots for s in slots):
+            self.playing = list(slots)
+
+    async def delete_slot(self, n: int) -> None:
+        self._need(); self.calls.append(("delete_slot", (n,))); self.slots.pop(n, None)
+
+    async def clock(self, style, show_date, h24) -> None:
+        self._need(); self.calls.append(("clock", (style, show_date, h24)))
+
+    async def text(self, text, color="ffffff", rainbow=0, anim="scroll_left", speed=75, bg=None) -> None:
+        self._need(); self.calls.append(("text", (text, color, rainbow, anim)))
+
+    async def brightness(self, level) -> None:
+        self._need(); self.calls.append(("brightness", (level,)))
+
+    async def power(self, on) -> None:
+        self._need(); self.calls.append(("power", (on,)))
+
+    async def set_time(self) -> None:
+        self._need(); self.calls.append(("set_time", ()))
+
+    def names(self) -> list[str]:
+        return [c[0] for c in self.calls]
+
+
+async def scan(timeout: float = 8) -> list[tuple[str, str]]:
+    """(address, name) of nearby iPixel panels (BLE names start with LED_BLE)."""
+    from bleak import BleakScanner
+    found = await BleakScanner.discover(timeout=timeout)
+    return sorted((d.address, d.name) for d in found if d.name and d.name.startswith("LED_BLE"))

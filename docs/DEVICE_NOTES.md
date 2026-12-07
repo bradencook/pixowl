@@ -41,6 +41,9 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
 - **Verified 2026-12-07:** saved slots survive power cycles; opening a BLE connection
   changes nothing on screen; `playlist [30]` on a fresh connection plays slot 30.
   (A "slots stopped persisting" theory from the same day was wrong and is retracted.)
+- **Verified 2026-12-07: playlists can skip slots.** `playlist [1, 30]` alternated between
+  slot 1 and slot 30 and never showed slots 2–7, which held other images. So the gallery can
+  keep gaps: removing an image deletes its slot and replays the rest, with no re-uploads.
 - **Built-in clock mode is stored on the panel.** Set it once and it stays through reconnects;
   a power cycle returns the panel to its saved playlist.
 - **Unexplained, under watch:** in quick command sequences (clock mode → playlist within

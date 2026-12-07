@@ -112,7 +112,7 @@ glowl/                 core package
   render/                   gif encoding, knockout, fonts, effects, clock faces, gallery encode
   service.py                the daemon: scheduler, layers, API server
   api.py                    HTTP routes (stdlib or tiny dep), JSON schemas
-  cli.py                    `pixel`
+  cli.py                    `glowl`
   config.py                 load/merge/save config, paths
   addons.py                 add-on loading + context object
 addons/claude/              glowl-claude: hook script, status renderer, skill, installer

@@ -1,11 +1,15 @@
-# pixelpanel — shareable engine + CLI for iPixel 32x32 panels (design)
+# glowl — shareable engine + CLI for iPixel 32x32 panels (design)
 
-Status: draft for approval · 2026-12-07 · repo: github.com/bradencook (public, MIT)
+Status: **approved** 2026-12-07 · repo: github.com/bradencook/glowl (public, MIT)
+
+Name: **glowl** (glow + owl — owls carry messages). Package, repo and CLI command are all `glowl`;
+mascot is a little pixel owl (message-arrived animation, possible default idle). Name checked free
+on PyPI and GitHub on 2026-12-07.
 
 ## Intent
 
 Braden built a working integration for his 32x32 iPixel (Vaettlo) LED panel: a daemon that owns
-Bluetooth, a `pixel` CLI, on-device galleries, clocks, effects, and a Claude Code status display.
+Bluetooth, a `glowl` CLI, on-device galleries, clocks, effects, and a Claude Code status display.
 He now wants to **gift panels** and later put one, with a Pi Zero 2 W and a web app, in his dad's
 flooring store for staff to send messages/GIFs. Step one (this design) is to turn today's code
 into a **clean, documented, public open-source engine** with his personal setup split off:
@@ -21,15 +25,15 @@ web app and Pi need no engine redesign — they're just another client.
 
 ## Goals
 
-1. Installable Python package `pixelpanel`, Python ≥ 3.11. **Supported: macOS and Linux**
+1. Installable Python package `glowl`, Python ≥ 3.11. **Supported: macOS and Linux**
    (Raspberry Pi OS on a Pi Zero 2 W is the store target). **Windows: not supported yet, but
    not blocked** — the core uses portable building blocks (platformdirs-style paths, a portable
    single-instance lock, OS-specific bits behind small adapters) so it can be added later.
    Windows users (e.g. the store owner) only ever use the future web app in a browser.
 2. One long-running **service** owns the BLE link; everything else talks to it over a
    **local HTTP JSON API** (replaces today's inbox-file queue).
-3. `pixel` CLI = thin, friendly client of that API, with consistent verbs and good `--help`.
-4. **Setup flow**: `pixel setup` scans for panels, picks/saves the address, tests the link.
+3. `glowl` CLI = thin, friendly client of that API, with consistent verbs and good `--help`.
+4. **Setup flow**: `glowl setup` scans for panels, picks/saves the address, tests the link.
 5. Core features (all exist today, to be cleaned up): text/emoji, image/GIF show (fit/crop,
    background knockout), effects, built-in + custom clock faces, on-device gallery (explicit
    playlist), host-driven playlist, base mode + timed overlays, idle choice, brightness
@@ -103,7 +107,7 @@ patterns (with credit) from ipixel-bridge.
 ### Repo layout (monorepo)
 
 ```
-pixelpanel/                 core package
+glowl/                 core package
   device.py                 BLE link + raw commands (playlist, clock, delete, send_gif…)
   render/                   gif encoding, knockout, fonts, effects, clock faces, gallery encode
   service.py                the daemon: scheduler, layers, API server
@@ -111,19 +115,19 @@ pixelpanel/                 core package
   cli.py                    `pixel`
   config.py                 load/merge/save config, paths
   addons.py                 add-on loading + context object
-addons/claude/              pixelpanel-claude: hook script, status renderer, skill, installer
+addons/claude/              glowl-claude: hook script, status renderer, skill, installer
 addons/macos_light/         ambient-lux brightness
 docs/  tests/  examples/    (examples/ holds generic sample art only)
 ```
 
 ### Runtime model
 
-- **Service** (`pixel service run`): single instance (lock), reconnects with backoff, and runs
+- **Service** (`glowl service run`): single instance (lock), reconnects with backoff, and runs
   all the time — launchd login agent on macOS, systemd on Linux — so host-driven modes (custom
   clock, host playlist) never silently stop. *Builder's call, flagged:* if macOS denies BLE to a
   launchd-run process, fall back to today's spawn-on-demand from the CLI/add-on and, before
   exiting, swap host-driven modes for device-side ones (built-in clock / gallery playlist).
-  `pixel service install|uninstall|status|logs`.
+  `glowl service install|uninstall|status|logs`.
 - **Screen stack** (decided with Braden — "option B"):
   1. **Attention layers** (an add-on says "the user is needed") — always shown, even over a
      pinned mode, until resolved; then the previous screen returns (re-sending the gallery
@@ -141,7 +145,7 @@ docs/  tests/  examples/    (examples/ holds generic sample art only)
   `PUT /v1/mode`, `POST /v1/gallery`, `PUT /v1/idle`, `PUT /v1/brightness`, `PUT /v1/power`,
   `POST /v1/layers/{name}`, `POST /v1/service/{pause|resume|stop}`. File uploads as multipart or
   base64 JSON (builder's call).
-- **Add-ons**: Python plugins discovered via entry points (`pixelpanel.addons`), loaded in the
+- **Add-ons**: Python plugins discovered via entry points (`glowl.addons`), loaded in the
   service; they get a context (config section, logger, `set_layer()`, `set_brightness()`,
   render helpers, tick callback). External tools (hooks) talk to the add-on via files or the API.
 - **CLI** spawns/ensures the service (macOS) then calls the API; clear error if the service is
@@ -149,16 +153,16 @@ docs/  tests/  examples/    (examples/ holds generic sample art only)
 
 ### Config and state
 
-- Config: `~/.config/pixelpanel/config.toml` (XDG on both OSes); per-add-on sections
-  (`[addons.claude]`). State/cache/log: `~/.local/state/pixelpanel/`.
-- `pixel setup` writes `device.address`. Personal values live only there.
+- Config: `~/.config/glowl/config.toml` (XDG on both OSes); per-add-on sections
+  (`[addons.claude]`). State/cache/log: `~/.local/state/glowl/`.
+- `glowl setup` writes `device.address`. Personal values live only there.
 - Migration command imports `~/.claude/pixel/config.json` (address, brightness anchors, pinned
   mode, gallery slot hashes, idle, clock style) so Braden's device isn't re-uploaded.
 
 ### Claude add-on
 
 Moves: hook.py, session tiles/compose/spark renderers, ColorWatcher, keep-awake (caffeinate),
-skill. `pixel-claude install` writes hooks into `~/.claude/settings.json` (merge, backup) and the
+skill. `glowl claude install` writes hooks into `~/.claude/settings.json` (merge, backup) and the
 skill into `~/.claude/skills/pixel/`. Hook stays stdlib-only and writes session state files the
 add-on reads each tick.
 

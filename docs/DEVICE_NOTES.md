@@ -38,12 +38,15 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
   anything above 30. glowl: gallery 1–29, owl in 30.
   Total storage ceiling beyond 3.5 MB not tested on purpose (unknown full-memory behaviour;
   bad slot data once bootlooped the panel).
-- **Open issue (2026-12-07): saved slots stopped persisting.** After glowl wrote GIFs to the
-  non-existent slot 31 (twice), the 7 gallery slots were gone, and new uploads play only within
-  the connection that uploaded them: after disconnect + reconnect, `playlist [n]` falls back
-  to the built-in clock (also after waiting 20 s connected before disconnecting). Leading
-  theory: writing past slot 30 damaged the slot table. **Never write to slot > 30.**
-  A playlist of empty slots shows the built-in clock.
+- **Verified 2026-12-07:** saved slots survive power cycles; opening a BLE connection
+  changes nothing on screen; `playlist [30]` on a fresh connection plays slot 30.
+  (A "slots stopped persisting" theory from the same day was wrong and is retracted.)
+- **Unexplained, under watch:** in quick command sequences (clock mode → playlist within
+  ~6 s, or playlist A → playlist B within ~12 s) the panel sometimes ended on the built-in
+  clock, and once a clock command never showed at all. Best theory: the panel finishes the
+  current GIF's loop before acting on a mode change, so rapid commands race. glowl sends
+  one mode change per screen change, so this shouldn't bite in normal use.
+- Still true: **never write to a slot above 30**; it's accepted and silently ignored.
 - **Do not start rotation with `show_slot(<empty slot>)`.** It only rotates via a firmware
   fallback and often parks on one slot forever. This caused every "stuck on X" bug; content,
   frame count, frame timing, slot position, last-uploaded slot, deletes and power cycles were

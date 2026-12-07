@@ -25,7 +25,7 @@ from pixowl.screen import Layer, Overlay, Screen, ScreenState, decide
 
 log = logging.getLogger("pixowl.service")
 
-MODE_KINDS = ("auto", "clock", "gallery", "show", "playlist", "effect", "say")
+MODE_KINDS = ("auto", "clock", "gallery", "show", "playlist", "effect", "say", "emoji")
 OVERLAY_OPS = ("say", "emoji", "show", "effect", "clock")
 IDLE_KINDS = ("owl", "clock", "gallery")
 CONNECT_TIMEOUT = 15
@@ -125,6 +125,9 @@ class Service:
         for a in self.addons:
             try:
                 await a.tick(now)
+                self.addon_errors.pop(getattr(a, "name", "?"), None)
+            except DeviceError as e:  # the panel dropped; the draw path reconnects. Not the add-on's fault.
+                log.info("add-on %s: panel not reachable (%s)", getattr(a, "name", "?"), e)
             except Exception as e:  # an add-on must never take the service down
                 self.addon_errors[getattr(a, "name", "?")] = str(e)
                 log.exception("add-on tick failed")
@@ -352,8 +355,8 @@ class Service:
             mode["path"] = self._copy_in("show", [mode["path"]])[0]
         elif kind == "effect" and mode.get("name") not in effects.EFFECTS:
             raise ValueError(f"effect must be one of {', '.join(effects.EFFECTS)}")
-        elif kind == "say" and not mode.get("text"):
-            raise ValueError("say: text is required")
+        elif kind in ("say", "emoji") and not mode.get("text"):
+            raise ValueError(f"{kind}: text is required")
         self.cfg["pinned"] = mode
         cfgmod.save_config(self.cfg)
         async with self._draw:

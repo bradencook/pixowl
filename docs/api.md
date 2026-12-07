@@ -70,6 +70,7 @@ first draw.
 {"kind": "playlist", "items": ["/local/path/a.gif"], "every": 30}
 {"kind": "effect", "name": "plasma"}
 {"kind": "say", "text": "OPEN", "color": "28e678"}
+{"kind": "emoji", "text": "🦉"}
 ```
 Returns `{"ok": true, "applied": true}`. `applied` is `false` when the mode was saved but the
 panel was unreachable. It is applied on reconnect.

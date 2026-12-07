@@ -12,6 +12,9 @@ running. Colours are hex without `#` (`ff8800`).
 
 ## Quick moments (play for `--secs`, then the panel goes back)
 
+Add `--secs 0` to any of these to keep it up until something else is pinned (same as `pixowl mode …`).
+Every command explains its options, names and defaults: `pixowl COMMAND --help`.
+
 | Command | Notes |
 |---|---|
 | `pixowl say TEXT [--color HEX] [--rainbow 1-9] [--anim A] [--speed N] [--bg HEX] [--secs N]` | `--anim`: `scroll_left`, `static`, `blink`, `fade`, `snowflake`, `scroll_up`. |
@@ -33,6 +36,7 @@ running. Colours are hex without `#` (`ff8800`).
 | `pixowl mode playlist FILES/DIRS… [--every S] [--shuffle]` | Any number of items, rotated by the computer (needs it awake). |
 | `pixowl mode effect NAME` | |
 | `pixowl mode say TEXT [--color …]` | |
+| `pixowl mode emoji E` | |
 
 Attention layers (e.g. a Claude session that needs you) still break through a pinned mode.
 

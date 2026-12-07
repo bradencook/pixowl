@@ -85,3 +85,81 @@ def test_mode_and_show_allow_long_uploads(tmp_home, tmp_path, monkeypatch):
     cli.main(["show", str(tmp_path / "a.gif")])
     t = dict(seen)
     assert t["/v1/mode"] >= 600 and t["/v1/overlay"] >= 120
+
+
+# ---------------------------------------------------------------- self-documenting help
+def _subparsers(ap):
+    import argparse
+    for act in ap._actions:
+        if isinstance(act, argparse._SubParsersAction):
+            return act.choices
+    return {}
+
+
+def test_every_command_and_option_explains_itself():
+    ap = cli.build_parser()
+    missing = []
+    for name, p in _subparsers(ap).items():
+        if not p.description:
+            missing.append(f"{name}: no description")
+        for act in p._actions:
+            if act.dest != "help" and not act.help:
+                missing.append(f"{name} {'/'.join(act.option_strings) or act.dest}: no help")
+    assert not missing, "\n".join(missing)
+
+
+def _help(capsys, *argv):
+    with pytest.raises(SystemExit):
+        cli.main([*argv, "--help"])
+    return capsys.readouterr().out
+
+
+def test_help_lists_the_names_you_can_use(capsys):
+    from pixowl.render.effects import EFFECTS
+    out = _help(capsys, "effect")
+    assert all(e in out for e in EFFECTS)
+    out = _help(capsys, "say")
+    assert all(a in out for a in ("scroll_left", "static", "blink", "fade", "snowflake", "scroll_up"))
+    out = _help(capsys, "clock")
+    assert "0-8" in out and "custom" in out
+
+
+def test_help_says_how_to_keep_something_up(capsys):
+    for cmd in ("say", "emoji", "show", "effect", "clock"):
+        out = _help(capsys, cmd)
+        assert "0" in out and "until" in out, cmd
+        assert "example" in out.lower(), cmd
+    assert "--secs 0" in _help(capsys)
+
+
+def test_help_shows_defaults(capsys):
+    out = _help(capsys, "show")
+    assert "default: 10" in out
+
+
+def test_unknown_effect_is_rejected_with_the_list(calls, capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["effect", "lava"])
+    assert "plasma" in capsys.readouterr().err
+    assert calls == []
+
+
+def test_secs_zero_pins_instead_of_timing_out(calls, tmp_path):
+    (tmp_path / "a.gif").write_bytes(b"x")
+    cli.main(["emoji", "🦉", "--secs", "0"])
+    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "emoji", "text": "🦉"})
+    cli.main(["effect", "fire", "--secs", "0"])
+    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "effect", "name": "fire"})
+    cli.main(["show", str(tmp_path / "a.gif"), "--secs", "0", "--knockout"])
+    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "show", "path": str(tmp_path / "a.gif"),
+                                             "knockout": True, "fit": "crop"})
+    cli.main(["say", "hi", "--secs", "0"])
+    m, path, body = calls[-1]
+    assert (m, path, body["kind"], body["text"]) == ("PUT", "/v1/mode", "say", "hi")
+    cli.main(["clock", "--secs", "0", "--style", "3"])
+    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "clock", "style": 3})
+
+
+def test_mode_emoji(calls):
+    cli.main(["mode", "emoji", "🦉"])
+    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "emoji", "text": "🦉"})

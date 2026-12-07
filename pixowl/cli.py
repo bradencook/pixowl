@@ -20,6 +20,10 @@ EPILOG = """examples:
   pixowl mode clock --style custom             pin pixowl's own clock face
   pixowl idle owl                              what shows when nothing is happening
   pixowl off / pixowl on                        LEDs dark / back on
+
+Quick commands (say, emoji, show, effect, clock) play for a few seconds, then the panel
+goes back. Add --secs 0 to keep one up until something else is pinned.
+Every command explains itself: pixowl COMMAND --help
 """
 
 
@@ -48,59 +52,166 @@ def _style(v: str):
     return v if v == "custom" else int(v)
 
 
+ANIMS = ("scroll_left", "static", "blink", "fade", "snowflake", "scroll_up")
+KEEP = "seconds to show it, then the panel goes back; 0 = keep it up until something else is pinned"
+
+
+class _Help(argparse.RawDescriptionHelpFormatter):
+    """Keeps our line breaks and adds "(default: X)" to options that have a meaningful default."""
+
+    def _get_help_string(self, action):
+        h = action.help or ""
+        d = action.default
+        if (action.option_strings and d not in (None, False, argparse.SUPPRESS) and "default" not in h):
+            h += f" (default: {d})"
+        return h
+
+
+def _cmd(sub, name: str, help: str, description: str = "", examples: str = ""):
+    epilog = "examples:\n" + examples.strip("\n") if examples else None
+    return sub.add_parser(name, help=help, description=(description or help), epilog=epilog,
+                          formatter_class=_Help)
+
+
+def _effect_names() -> tuple[str, ...]:
+    from pixowl.render.effects import EFFECTS
+    return EFFECTS
+
+
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="pixowl", description=__doc__, epilog=EPILOG,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    effects = _effect_names()
+    ap = argparse.ArgumentParser(prog="pixowl", description=__doc__, epilog=EPILOG, formatter_class=_Help)
     sub = ap.add_subparsers(dest="cmd", metavar="command")
 
-    sub.add_parser("setup", help="find your panel over Bluetooth and save it")
-    p = sub.add_parser("status", help="what the panel and service are doing")
-    p.add_argument("--json", action="store_true")
+    _cmd(sub, "setup", "find your panel over Bluetooth and save it",
+         "Scan for nearby panels, pick one, and save its address to the config.\n"
+         "Close the phone app first: only one app can hold the panel's Bluetooth link.",
+         "  pixowl setup")
+    p = _cmd(sub, "status", "what the panel and service are doing",
+             "Show the connection, what's on screen, the pinned mode, idle screen, brightness and add-ons.",
+             "  pixowl status\n  pixowl status --json")
+    p.add_argument("--json", action="store_true", help="print the raw status as JSON")
 
     def text_opts(p):
-        p.add_argument("--color", default="ffffff", help="hex colour, e.g. ff8800")
-        p.add_argument("--rainbow", type=int, default=0, help="rainbow mode 1-9")
-        p.add_argument("--anim", default="scroll_left", help="scroll_left|static|blink|fade|snowflake|scroll_up")
-        p.add_argument("--speed", type=int, default=75)
-        p.add_argument("--bg", help="background hex colour")
+        p.add_argument("--color", default="ffffff", metavar="HEX", help="text colour as hex, e.g. ff8800")
+        p.add_argument("--rainbow", type=int, default=0, choices=range(0, 10), metavar="0-9",
+                       help="rainbow colour mode; 0 = off (use --color), 1-9 = the panel's rainbow styles")
+        p.add_argument("--anim", default="scroll_left", choices=ANIMS, metavar="NAME",
+                       help="how the text moves: " + ", ".join(ANIMS))
+        p.add_argument("--speed", type=int, default=75, choices=range(0, 101), metavar="0-100",
+                       help="animation speed, higher is faster")
+        p.add_argument("--bg", metavar="HEX", help="background colour as hex (default: black)")
 
-    p = sub.add_parser("say", help="show a message for a few seconds")
-    p.add_argument("text"); text_opts(p); p.add_argument("--secs", type=float)
-    p = sub.add_parser("emoji", help="one big emoji")
-    p.add_argument("emoji"); p.add_argument("--secs", type=float, default=6)
-    p = sub.add_parser("show", help="show an image or GIF for a few seconds")
-    p.add_argument("file"); p.add_argument("--fit", action="store_true", help="letterbox instead of crop")
-    p.add_argument("--knockout", action="store_true", help="black out a solid background")
-    p.add_argument("--secs", type=float, default=10)
-    p = sub.add_parser("effect", help="a full-screen effect for a few seconds")
-    p.add_argument("name"); p.add_argument("--secs", type=float, default=10)
-    p = sub.add_parser("clock", help="show a clock for a few seconds")
-    p.add_argument("--style", type=_style); p.add_argument("--secs", type=float, default=15)
+    p = _cmd(sub, "say", "show a message",
+             "Scroll (or flash) a text message, then go back to what was showing.",
+             '  pixowl say "lunch is here"\n'
+             '  pixowl say "OPEN" --anim static --color 28e678 --secs 0     stays up until changed\n'
+             '  pixowl say "party" --rainbow 3 --speed 90')
+    p.add_argument("text", help="the message; quote it if it has spaces")
+    text_opts(p)
+    p.add_argument("--secs", type=float, help=KEEP + " (default: long enough to read it)")
 
-    p = sub.add_parser("mode", help="pin what the panel shows until changed")
-    p.add_argument("kind", nargs="?", choices=["auto", "clock", "gallery", "show", "playlist", "effect", "say"])
-    p.add_argument("args", nargs="*", help="files/folders (gallery, playlist, show), effect name, or text")
-    p.add_argument("--every", type=float, default=30, help="seconds per item")
-    p.add_argument("--shuffle", action="store_true")
-    p.add_argument("--knockout", action="store_true")
-    p.add_argument("--fit", action="store_true")
-    p.add_argument("--tempo", type=float, help="animation speed, 0.6 = lazier")
-    p.add_argument("--add", action="store_true", help="append to the current gallery/playlist")
-    p.add_argument("--style", type=_style, help="clock style 0-8 or custom")
+    p = _cmd(sub, "emoji", "show one big emoji",
+             "Draw a single emoji with the panel's own font, then go back.",
+             "  pixowl emoji 🎉\n  pixowl emoji 🦉 --secs 0      stays up until changed")
+    p.add_argument("emoji", help="one emoji character, e.g. 🎉")
+    p.add_argument("--secs", type=float, default=6, help=KEEP)
+
+    p = _cmd(sub, "show", "show an image or GIF",
+             "Show a picture or animated GIF (PNG, JPEG, GIF, WebP, BMP), scaled to 32x32.\n"
+             "Big files are shrunk and re-encoded first.",
+             "  pixowl show ~/Pictures/cat.gif\n"
+             "  pixowl show logo.png --fit --secs 0          letterboxed, stays up until changed\n"
+             "  pixowl show sticker.png --knockout           drop a plain background")
+    p.add_argument("file", help="path to the image or GIF")
+    p.add_argument("--fit", action="store_true", help="letterbox the whole picture instead of cropping to fill")
+    p.add_argument("--knockout", action="store_true", help="turn a solid background colour black")
+    p.add_argument("--secs", type=float, default=10, help=KEEP)
+
+    p = _cmd(sub, "effect", "a full-screen animated effect",
+             "Play one of pixowl's built-in effects. Names: " + ", ".join(effects) + ".\n"
+             "Preview them without a panel: pixowl preview NAME out.png",
+             "  pixowl effect fire\n  pixowl effect starfield --secs 0      stays up until changed")
+    p.add_argument("name", choices=effects, metavar="NAME", help="one of: " + ", ".join(effects))
+    p.add_argument("--secs", type=float, default=10, help=KEEP)
+
+    style_help = "clock face: 0-8 are the panel's built-in faces, custom is pixowl's own (default: clock-style setting)"
+    p = _cmd(sub, "clock", "show a clock",
+             "Show a clock. The panel keeps time itself; pixowl sets it on every connect.",
+             "  pixowl clock\n  pixowl clock --style 3 --secs 0      stays up until changed\n"
+             "  pixowl clock-style custom             change the default face")
+    p.add_argument("--style", type=_style, metavar="0-8|custom", help=style_help)
+    p.add_argument("--secs", type=float, default=15, help=KEEP)
+
+    kinds = ["auto", "clock", "gallery", "show", "playlist", "effect", "say", "emoji"]
+    p = _cmd(sub, "mode", "pin what the panel shows until changed",
+             "Pin something so it stays up. With no KIND, print what's pinned.\n\n"
+             "  auto       default: add-on screens (e.g. Claude sessions) when active, idle screen otherwise\n"
+             "  clock      a clock (--style)\n"
+             "  show       one image or GIF: pixowl mode show FILE\n"
+             "  gallery    up to 29 images saved ON the panel; it rotates them itself, even with\n"
+             "             the computer asleep or the panel unplugged and replugged\n"
+             "  playlist   any number of images, rotated by this computer (it must stay awake)\n"
+             "  effect     one of: " + ", ".join(effects) + "\n"
+             "  say        a message: pixowl mode say TEXT (text options as in `pixowl say`)\n"
+             "  emoji      one emoji: pixowl mode emoji 🦉\n\n"
+             "Quick commands with --secs 0 (say, emoji, show, effect, clock) do the same as pinning.\n"
+             "Attention screens (e.g. a Claude session that needs you) still break through.",
+             "  pixowl mode gallery ~/Pictures/pixel/ --every 30 --knockout\n"
+             "  pixowl mode gallery new.gif --add\n"
+             "  pixowl mode effect fire\n"
+             "  pixowl mode auto                     back to normal")
+    p.add_argument("kind", nargs="?", choices=kinds, metavar="KIND", help="one of: " + ", ".join(kinds))
+    p.add_argument("args", nargs="*", metavar="ARG",
+                   help="files/folders (show, gallery, playlist), an effect name, the text, or the emoji")
+    p.add_argument("--every", type=float, default=30, help="gallery/playlist: seconds per item (minimum 5)")
+    p.add_argument("--shuffle", action="store_true", help="gallery/playlist: shuffle the order")
+    p.add_argument("--knockout", action="store_true", help="turn a solid background colour black")
+    p.add_argument("--fit", action="store_true", help="letterbox instead of cropping to fill")
+    p.add_argument("--tempo", type=float, help="gallery/playlist: animation speed, 0.6 = slower, 1 = as made")
+    p.add_argument("--add", action="store_true", help="gallery/playlist: add to the current items instead of replacing")
+    p.add_argument("--style", type=_style, metavar="0-8|custom", help="clock: " + style_help)
     text_opts(p)
 
-    p = sub.add_parser("idle", help="what shows when nothing is happening: owl, clock or gallery")
-    p.add_argument("kind", nargs="?", choices=["owl", "clock", "gallery"])
-    p = sub.add_parser("clock-style", help="default clock face: 0-8 (built in) or custom")
-    p.add_argument("style", nargs="?", type=_style)
-    p = sub.add_parser("brightness", help="0-100, or auto/manual")
-    p.add_argument("value", nargs="?")
-    sub.add_parser("on", help="turn the LEDs on")
-    sub.add_parser("off", help="turn the LEDs off (nothing is lost)")
-    p = sub.add_parser("preview", help="render owl/clock/an effect to a PNG contact sheet")
-    p.add_argument("what"); p.add_argument("out")
-    p = sub.add_parser("service", help="run/install/stop the background service")
-    p.add_argument("action", choices=["run", "install", "uninstall", "status", "logs", "pause", "resume", "stop"])
+    p = _cmd(sub, "idle", "what shows when nothing is happening: owl, clock or gallery",
+             "Choose the idle screen, shown after display.idle_after_min minutes of nothing going on.\n"
+             "With no KIND, print the current choice. gallery needs a saved gallery (pixowl mode gallery).",
+             "  pixowl idle owl\n  pixowl idle")
+    p.add_argument("kind", nargs="?", choices=["owl", "clock", "gallery"], metavar="KIND",
+                   help="owl, clock or gallery")
+    p = _cmd(sub, "clock-style", "default clock face: 0-8 (built in) or custom",
+             "Set the clock face used when no --style is given. With no STYLE, print it.\n"
+             "0-8 are drawn by the panel; custom is pixowl's own face, re-sent every 10 minutes.\n"
+             "See the built-in faces by trying them: pixowl clock --style 4",
+             "  pixowl clock-style 3\n  pixowl clock-style custom")
+    p.add_argument("style", nargs="?", type=_style, metavar="0-8|custom", help="the face to use by default")
+    p = _cmd(sub, "brightness", "0-100, or auto/manual",
+             "Set the LED brightness. With no VALUE, print it.\n"
+             "auto lets a brightness add-on (e.g. macos_light) follow the room; manual stops that.",
+             "  pixowl brightness 40\n  pixowl brightness auto")
+    p.add_argument("value", nargs="?", metavar="VALUE", help="0-100, auto or manual")
+    _cmd(sub, "on", "turn the LEDs on", "Turn the LEDs back on.", "  pixowl on")
+    _cmd(sub, "off", "turn the LEDs off (nothing is lost)",
+         "Turn the LEDs off. The pinned mode and gallery are kept for when you turn it back on.", "  pixowl off")
+    p = _cmd(sub, "preview", "render owl/clock/an effect to a PNG contact sheet",
+             "Draw frames to a PNG so you can see them without a panel.\n"
+             "WHAT is owl, clock, or an effect: " + ", ".join(effects) + ".",
+             "  pixowl preview owl owl.png\n  pixowl preview fire fire.png")
+    p.add_argument("what", metavar="WHAT", help="owl, clock, or an effect name")
+    p.add_argument("out", metavar="OUT.png", help="where to write the PNG")
+    p = _cmd(sub, "service", "run/install/stop the background service",
+             "The service owns the Bluetooth link; every other command talks to it and starts it if needed.\n\n"
+             "  run        run in the foreground (what the login service runs)\n"
+             "  install    start at login (launchd on macOS, systemd user unit on Linux)\n"
+             "  uninstall  stop starting at login\n"
+             "  status     is it installed and running?\n"
+             "  logs       print the recent log\n"
+             "  pause      release Bluetooth so the phone app can connect\n"
+             "  resume     take Bluetooth back\n"
+             "  stop       stop the running service",
+             "  pixowl service install\n  pixowl service pause")
+    p.add_argument("action", choices=["run", "install", "uninstall", "status", "logs", "pause", "resume", "stop"],
+                   metavar="ACTION", help="run, install, uninstall, status, logs, pause, resume or stop")
 
     from pixowl.addons import cli_registrars
     for register in cli_registrars():
@@ -179,6 +290,8 @@ def _dispatch(a, cfg) -> int:
         st = c.request("GET", "/v1/status")
         print(json.dumps(st, indent=2)) if a.json else _print_status(st)
         return 0
+    if cmd in ("say", "emoji", "show", "effect", "clock") and a.secs == 0:
+        return _pin_quick(a, c)
     if cmd == "say":
         body = {"op": "say", "text": a.text, "color": _hex(a.color), "rainbow": a.rainbow, "anim": a.anim,
                 "speed": a.speed, "secs": a.secs or max(6.0, len(a.text) * 0.55)}
@@ -213,6 +326,8 @@ def _dispatch(a, cfg) -> int:
             body.update(path=_files(a.args[:1])[0], knockout=a.knockout, fit="fit" if a.fit else "crop")
         elif a.kind == "effect":
             body["name"] = a.args[0] if a.args else ""
+        elif a.kind == "emoji":
+            body["text"] = " ".join(a.args)
         elif a.kind == "say":
             body.update(text=" ".join(a.args), color=_hex(a.color), rainbow=a.rainbow, anim=a.anim, speed=a.speed)
         elif a.kind == "clock" and a.style is not None:
@@ -240,6 +355,27 @@ def _dispatch(a, cfg) -> int:
     elif cmd in ("on", "off"):
         c.request("PUT", "/v1/power", {"on": cmd == "on"})
     print("ok")
+    return 0
+
+
+def _pin_quick(a, c) -> int:
+    """`--secs 0` on a quick command: pin it instead of timing out."""
+    body: dict = {"kind": a.cmd}
+    if a.cmd == "say":
+        body.update(text=a.text, color=_hex(a.color), rainbow=a.rainbow, anim=a.anim, speed=a.speed)
+        if a.bg:
+            body["bg"] = _hex(a.bg)
+    elif a.cmd == "emoji":
+        body["text"] = a.emoji
+    elif a.cmd == "show":
+        body.update(path=_files([a.file])[0], knockout=a.knockout, fit="fit" if a.fit else "crop")
+    elif a.cmd == "effect":
+        body["name"] = a.name
+    elif a.style is not None:
+        body["style"] = a.style
+    r = c.request("PUT", "/v1/mode", body, timeout=180)
+    print(f"pinned {a.cmd} — `pixowl mode auto` puts things back"
+          + ("" if r.get("applied", True) else " (saved; the panel isn't reachable right now)"))
     return 0
 
 

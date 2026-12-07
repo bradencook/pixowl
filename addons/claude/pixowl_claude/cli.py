@@ -1,16 +1,24 @@
 """`pixowl claude ...` subcommands (registered through the pixowl.cli entry point)."""
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
 
 def register_cli(sub) -> None:
-    p = sub.add_parser("claude", help="Claude Code status add-on: install, uninstall, status, migrate")
-    p.add_argument("action", choices=["install", "uninstall", "status", "migrate"])
+    p = sub.add_parser("claude", help="Claude Code status add-on: install, uninstall, status, migrate",
+                       description="Show Claude Code sessions on the panel.\n\n"
+                       "  install    add the hooks and the /pixowl skill to Claude Code\n"
+                       "  uninstall  remove them\n"
+                       "  status     are they installed?\n"
+                       "  migrate    import settings from the old claude_pixel setup",
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("action", choices=["install", "uninstall", "status", "migrate"], metavar="ACTION",
+                   help="install, uninstall, status or migrate")
     p.add_argument("--from", dest="src", default=str(Path.home() / ".claude" / "pixel" / "config.json"),
                    help="migrate: the old claude_pixel config.json")
-    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--dry-run", action="store_true", help="migrate: show what would change without saving")
     p.set_defaults(addon_handler=handle)
 
 

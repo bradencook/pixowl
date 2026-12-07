@@ -239,3 +239,38 @@ async def test_broken_addon_cannot_block_manual_brightness(svc):
     await svc.set_brightness(level=33)
     assert svc.cfg["display"]["brightness"] == 33 and ("brightness", (33,)) in svc.device.calls
     assert "bad" in svc.addon_errors
+
+
+async def test_emoji_can_be_pinned(svc):
+    assert await svc.set_mode({"kind": "emoji", "text": "🦉"})
+    assert svc.cfg["pinned"]["kind"] == "emoji"
+    assert any(c[0] == "text" and "🦉" in str(c[1]) for c in svc.device.calls)
+    with pytest.raises(ValueError):
+        await svc.set_mode({"kind": "emoji", "text": ""})
+
+
+async def test_panel_dropping_mid_addon_tick_is_not_an_addon_error(svc, caplog):
+    class Dimmer:
+        name = "dimmer"
+        async def tick(self, now):
+            raise DeviceError("set_brightness failed (RuntimeError: Not connected.)")
+    svc.addons.append(Dimmer())
+    await svc.tick()
+    assert "dimmer" not in svc.addon_errors
+    assert not any(r.exc_info for r in caplog.records), "a dropped link shouldn't log a traceback"
+
+
+async def test_addon_error_clears_once_it_works_again(svc):
+    class Flaky:
+        name = "flaky"
+        fail = True
+        async def tick(self, now):
+            if self.fail:
+                raise RuntimeError("sensor hiccup")
+    f = Flaky()
+    svc.addons.append(f)
+    await svc.tick()
+    assert "flaky" in svc.addon_errors
+    f.fail = False
+    await svc.tick()
+    assert "flaky" not in svc.addon_errors

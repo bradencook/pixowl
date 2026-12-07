@@ -1,0 +1,21 @@
+{
+  "address": "00000000-0000-0000-0000-000000000000",
+  "brightness": 25,
+  "brightness_mode": "auto",
+  "brightness_anchors": [[0.034, 1], [0.6, 30]],
+  "brightness_schedule": {"day": 35, "night": 1, "dawn_hour": 7, "dusk_hour": 19},
+  "clock_after_idle_min": 12,
+  "clock_style": 4,
+  "clock_show_date": false,
+  "idle_mode": "gallery",
+  "exit_after_no_sessions_min": 15,
+  "terminal_tint": true,
+  "terminal_bg": "303446",
+  "tint_strength": 0.2,
+  "keep_awake_while_working": false,
+  "pinned": {"kind": "status"},
+  "gallery_sig": "dc0cbe92b777eabc:v8-30s-180f",
+  "gallery_count": 2,
+  "gallery_slots": ["570ce906642a6348", "a0189f597c7ce6e1"],
+  "gallery_max_kb": 250
+}

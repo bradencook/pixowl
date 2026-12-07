@@ -32,6 +32,7 @@ log = logging.getLogger("pixowl.service")
 
 LIVE_LEASE_SECS = 10.0     # a live session that sends nothing for this long is ended
 LIVE_MAX_PIXELS = 256      # per request
+BLE_BYTES_PER_S = 6000     # measured 4.5-7 KB/s (DEVICE_NOTES); for "about N s left"
 MODE_KINDS = ("auto", "clock", "gallery", "show", "playlist", "effect", "say", "emoji", "owl", "message",
               "library")
 OVERLAY_OPS = ("say", "emoji", "show", "effect", "clock", "message")
@@ -78,7 +79,8 @@ class Service:
         self.pl_index, self.pl_next = 0, 0.0
         self.idle_since: float | None = None
         self.stopping = False
-        self.sending: dict | None = None         # {"done": n, "total": m} while saved picks upload
+        self.sending: dict | None = None         # {"done", "total", "eta_s"} while a pick is being sent
+        self.library_shown: list[str] | None = None   # the library pick the panel has confirmed
         self._library: Library | None = None
 
     # ------------------------------------------------------------------ connection
@@ -166,7 +168,11 @@ class Service:
             await self._ensure_connected()
         elif key != self.last_key and not self._draw.locked():   # a command is mid-draw: let it finish
             async with self._draw:
-                if await self._ensure_connected():
+                # A command may have run while we waited for the lock: decide again, or we'd draw
+                # a stale screen and then redraw the right one (seen as a doubled message).
+                screen = decide(self._state(), now)
+                self.screen, key = screen, self._key(screen, now)
+                if key != self.last_key and await self._ensure_connected():
                     try:
                         await self.apply(screen)
                         self.last_key = key
@@ -407,6 +413,9 @@ class Service:
         self.cfg["pinned"] = {"kind": "library", "items": ids}
         cfgmod.save_config(self.cfg)
         self.overlay_, self.last_key = None, None
+        self.library_shown = None
+        self._pick_t = time.monotonic()
+        log.info("library: picked %s", ids)
         if self.leds_off:
             try:
                 await self._wake_for_command()
@@ -422,7 +431,7 @@ class Service:
             rest = [i for i in pin["items"] if i != item_id]
             self.cfg["pinned"] = {"kind": "library", "items": rest} if rest else {"kind": "auto"}
             cfgmod.save_config(self.cfg)
-            self.last_key = None
+            self.last_key, self.library_shown = None, None
         g = self.gallery
         for s in [s for s in g.slots() if g.lib(s) == item_id]:
             g.drop(s)
@@ -436,15 +445,19 @@ class Service:
             return False
 
     async def _library_play(self, ids: list[str]) -> None:
-        """Make sure every picked thing is in a panel slot, then play exactly those slots.
-        Slots are a cache: same content (item_hash) stays put; new things go into free slots,
-        then into slots the current pick doesn't use."""
+        """Put the pick on the panel.
+        One thing: play its slot if it's already saved there, else send a single loop live
+        (as `pixowl show` does: a few seconds). Several: each needs a saved slot holding about
+        30 s of play, so turns are even. Slots are a cache: same content (item_hash) stays put;
+        new things go into free slots, then into slots the pick doesn't use."""
+        pick = list(ids)
         lib = self.library
         ids = [i for i in ids if self._library_exists(i)]
         if not ids:
             return
         if ids == ["b-clock"]:
             await self.show_idle("clock")
+            self._library_done(pick, [])
             return
         opts = self._gallery_opts({"every": 30})
         plan = []
@@ -453,27 +466,46 @@ class Service:
             plan.append((i, path, item_hash(path, opts) if path else None))
         g = self.gallery
         by_hash = {g.hash(s): s for s in g.slots()}
+        if len(plan) == 1 and plan[0][1] and plan[0][2] not in by_hash:
+            data = await asyncio.to_thread(lib.preview, plan[0][0])
+            self.sending = {"done": 0, "total": 1, "eta_s": round(len(data) / BLE_BYTES_PER_S)}
+            try:
+                await self.device.send_gif(data, timeout=120)
+            finally:
+                self.sending = None
+            self._library_done(pick, [0], len(data))
+            return
         keep = {by_hash[h] for _, p, h in plan if p and h in by_hash}
         need = [(i, p, h) for i, p, h in plan if p and h not in by_hash]
         need = list({h: (i, p, h) for i, p, h in need}.values())        # same content twice: one upload
-        self.sending = {"done": 0, "total": len(need)} if need else None
-        try:
-            for n, (i, path, h) in enumerate(need):
-                used = set(g.slots())
-                free = [s for s in range(1, GALLERY_MAX_SLOTS + 1) if s not in used]
-                slot = free[0] if free else min(s for s in used if s not in keep)
-                min_tempo = 1.0 if lib.get(i)["kind"] == "message" else 0.3   # don't slow text down
-                data, secs = await asyncio.to_thread(gallery_gif, path, opts[0], False, False,
-                                                     max_bytes=opts[4] * 1024, tempo=opts[5], min_tempo=min_tempo)
-                await self.device.send_gif(data, slot=slot, timeout=180)
-                g.put(slot, h, lib.get(i)["name"], len(data), lib=i)
-                cfgmod.save_state(self.state)
-                log.info("library %s → slot %d (%d B, %.0f s)", i, slot, len(data), secs)
-                keep.add(slot)
-                by_hash[h] = slot
-                self.sending = {"done": n + 1, "total": len(need)}
-        finally:
-            self.sending = None
+        sent = 0
+        if need:
+            self.sending = {"done": 0, "total": len(need), "eta_s": None}       # None: still preparing
+            try:
+                encoded = []
+                for i, path, h in need:
+                    min_tempo = 1.0 if lib.get(i)["kind"] == "message" else 0.3   # don't slow text down
+                    data, secs = await asyncio.to_thread(gallery_gif, path, opts[0], False, False,
+                                                         max_bytes=opts[4] * 1024, tempo=opts[5], min_tempo=min_tempo)
+                    encoded.append((i, h, data, secs))
+                left = sum(len(e[2]) for e in encoded)
+                for n, (i, h, data, secs) in enumerate(encoded):
+                    self.sending = {"done": n, "total": len(need), "eta_s": round(left / BLE_BYTES_PER_S)}
+                    t0 = time.monotonic()
+                    used = set(g.slots())
+                    free = [s for s in range(1, GALLERY_MAX_SLOTS + 1) if s not in used]
+                    slot = free[0] if free else min(s for s in used if s not in keep)
+                    await self.device.send_gif(data, slot=slot, timeout=180)
+                    g.put(slot, h, lib.get(i)["name"], len(data), lib=i)
+                    cfgmod.save_state(self.state)
+                    log.info("library %s → slot %d (%d B, %.0f s of play) in %.1f s", i, slot, len(data), secs,
+                             time.monotonic() - t0)
+                    keep.add(slot)
+                    by_hash[h] = slot
+                    left -= len(data)
+                    sent += len(data)
+            finally:
+                self.sending = None
         slots = []
         for i, path, h in plan:
             if i == "b-owl":
@@ -481,22 +513,34 @@ class Service:
                 slots.append(OWL_SLOT)
             else:
                 slots.append(by_hash[h])
-        await self.device.play_slots(list(dict.fromkeys(slots)))     # an explicit list, never an empty slot
+        slots = list(dict.fromkeys(slots))
+        await self.device.play_slots(slots)        # an explicit list, never an empty slot
+        self._library_done(pick, slots, sent)
+
+    def _library_done(self, pick: list[str], slots: list[int], sent: int = 0) -> None:
+        self.library_shown = list(pick)
+        log.info("library: showing %s (slots %s, %d B sent) %.1f s after the pick", pick, slots, sent,
+                 time.monotonic() - getattr(self, "_pick_t", time.monotonic()))
 
     def library_view(self) -> dict:
         """What the web app needs: everything saved, what's showing (as item ids), upload progress."""
         pin = self.cfg.get("pinned") or {"kind": "auto"}
         sc = self.screen
         showing: list[str] = []
+        pending = None
         if pin.get("kind") == "library":
-            showing = list(pin.get("items") or [])
+            items = list(pin.get("items") or [])
+            if self.library_shown == items and sc and sc.kind == "pinned":
+                showing = items
+            else:                                  # picked, but the panel hasn't confirmed it yet
+                pending = {"items": items, "sending": self.sending}
         elif sc and sc.kind in ("pinned", "idle"):
             what = sc.payload.get("kind") if isinstance(sc.payload, dict) else sc.payload
             if what in ("owl", "clock"):
                 showing = [f"b-{what}"]
             elif what == "effect":
                 showing = [f"b-{sc.payload.get('name')}"]
-        return {"items": self.library.items(), "showing": showing, "sending": self.sending,
+        return {"items": self.library.items(), "showing": showing, "pending": pending, "sending": self.sending,
                 "showing_text": self._showing(), "connected": bool(self.device.connected),
                 "paused": self.paused, "power": "off" if self.leds_off else "on"}
 

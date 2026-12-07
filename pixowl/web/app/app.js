@@ -67,9 +67,9 @@ function App() {
 
   useEffect(() => { refresh(); }, []);
   useEffect(() => {                                           // keep "showing now" and uploads current
-    const t = setInterval(refresh, lib && lib.sending ? 2000 : 10000);
+    const t = setInterval(refresh, lib && lib.pending ? 1000 : 10000);
     return () => clearInterval(t);
-  }, [lib && !!lib.sending]);
+  }, [lib && !!lib.pending]);
 
   const say = (m) => { setToast(m); setTimeout(() => setToast(""), 3500); };
   const act = async (fn) => {
@@ -108,8 +108,20 @@ function KeyScreen({ done }) {
 const byId = (lib, id) => lib.items.find((i) => i.id === id);
 
 // ------------------------------------------------------------------ ① showing now
+const secs = (n) => (n < 60 ? `${Math.max(1, n)} s` : `${Math.round(n / 60)} min`);
+
+function readyText(lib) {
+  const s = lib.pending.sending;
+  if (!lib.connected) return "Waiting for the panel to connect…";
+  if (!s) return "Switching…";
+  if (s.eta_s == null) return "Preparing…";
+  const left = `about ${secs(s.eta_s)} left`;
+  return s.total > 1 ? `Sending to the panel: ${s.done + 1} of ${s.total}, ${left}` : `Sending to the panel, ${left}`;
+}
+
 function Home({ lib, go }) {
-  const showing = lib.showing.filter((id) => byId(lib, id));
+  const pending = lib.pending ? lib.pending.items.filter((id) => byId(lib, id)) : null;
+  const showing = (pending || lib.showing).filter((id) => byId(lib, id));
   const [turn, setTurn] = useState(0);
   useEffect(() => {
     if (showing.length < 2) return;
@@ -121,14 +133,16 @@ function Home({ lib, go }) {
   if (showing.length === 1) caption = byId(lib, showing[0]).name;
   if (showing.length > 1) caption = `${showing.length} things taking turns, about 30 s each`;
   return html`<section>
-    <h1>Showing now</h1>
-    ${lib.sending && html`<p class="banner info">Sending to the panel… ${lib.sending.done} of ${lib.sending.total}.
-      New pictures take a little while; the panel switches over when they're all there.</p>`}
-    ${!lib.connected && !lib.paused && html`<p class="banner">The panel isn't connected right now. Changes are saved and go up when it's back.</p>`}
+    <h1>${pending ? "Getting it ready…" : "Showing now"}</h1>
     ${lib.paused && html`<p class="banner">pixowl is paused (someone is using the phone app). Changes wait until it's resumed.</p>`}
+    ${!pending && !lib.connected && !lib.paused && html`<p class="banner">The panel isn't connected right now. Changes are saved and go up when it's back.</p>`}
     ${lib.power === "off" && html`<p class="banner">The lights are off. Showing something turns them back on.</p>`}
-    <div class="center">${current ? html`<${Led} id=${current} size=${240} />` : html`<div class="ledbox big-empty"></div>`}</div>
-    <p class="caption">${caption}</p>
+    <div class=${"center" + (pending ? " waiting" : "")}>${current ? html`<${Led} id=${current} size=${240} />`
+      : html`<div class="ledbox big-empty"></div>`}</div>
+    ${pending ? html`<p class="caption"><span class="spinner"></span>${readyText(lib)}</p>
+        ${showing.length > 1 && html`<p class="muted center">Things that take turns are saved on the panel first.
+          After that, picking them again is quick.</p>`}`
+      : html`<p class="caption">${caption}</p>`}
     ${showing.length > 1 && html`<div class="row">${showing.map((id, i) =>
       html`<div class=${"mini" + (i === turn % showing.length ? " on" : "")}><${Led} id=${id} size=${48} /></div>`)}</div>`}
     <button class="btn" onClick=${() => go("library")}>Change what's showing</button>
@@ -215,7 +229,7 @@ function Message({ go, act, say }) {
       if (andShow) await api.show([item.id]);
     });
     setBusy(false);
-    if (ok) { say(andShow ? "Sent to the panel." : "Saved."); go(andShow ? "home" : "library"); }
+    if (ok) { if (!andShow) say("Saved."); go(andShow ? "home" : "library"); }
   };
   return html`<section>
     <header class="top"><button class="link" onClick=${() => go("home")}>‹ Back</button><h1>Write a message</h1><span></span></header>
@@ -272,7 +286,7 @@ function Add({ go, act, say }) {
       if (andShow) await api.show([item.id]);
     });
     setBusy(false);
-    if (ok) { say(andShow ? "Sent to the panel." : "Saved."); go(andShow ? "home" : "library"); }
+    if (ok) { if (!andShow) say("Saved."); go(andShow ? "home" : "library"); }
   };
   const back = () => (step === 1 ? go("home") : setStep(step - 1));
   return html`<section>

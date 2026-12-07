@@ -544,13 +544,52 @@ async def test_showing_saved_things_returns_at_once_and_the_tick_puts_them_up(sv
 
 
 async def test_showing_the_same_things_again_uploads_nothing(svc):
-    a = _pic(svc, (200, 0, 0))
-    await svc.show_library([a]); await svc.tick()
+    a, b = _pic(svc, (200, 0, 0)), _pic(svc, (0, 200, 0))
+    await svc.show_library([a, b]); await svc.tick()
     n = len(svc.device.calls)
     await svc.show_library(["b-owl"]); await svc.tick()
-    await svc.show_library([a]); await svc.tick()
+    await svc.show_library([b, a]); await svc.tick()
     assert [c for c in svc.device.calls[n:] if c[0] == "send_gif" and c[1][1] != OWL_SLOT] == []
-    assert svc.device.playing == [svc.gallery.slots()[0]]
+    await svc.show_library([a]); await svc.tick()                 # alone, and already on the panel: just play it
+    assert svc.device.names()[-1] == "play_slots" and svc.gallery.lib(svc.device.playing[0]) == a
+
+
+async def test_one_new_thing_is_sent_as_a_single_loop_like_the_cli(svc):
+    a = _pic(svc, (200, 0, 0))
+    await svc.show_library(["b-fire"]); await svc.tick()
+    assert ("send_gif", (len(svc.library.preview("b-fire")), 0)) in svc.device.calls
+    assert svc.device.last_gif == svc.library.preview("b-fire")
+    assert not svc.gallery.slots()                                # nothing saved into a slot
+
+
+async def test_showing_now_waits_until_the_panel_has_it(svc):
+    a, b = _pic(svc, (200, 0, 0)), _pic(svc, (0, 200, 0))
+    await svc.show_library([a, b])
+    v = svc.library_view()
+    assert v["showing"] == [] and v["pending"]["items"] == [a, b]
+    await svc.tick()
+    v = svc.library_view()
+    assert v["showing"] == [a, b] and v["pending"] is None
+
+
+async def test_an_unreachable_panel_leaves_the_pick_pending(svc):
+    svc.device._inner.fail_connect = True
+    await svc.show_library(["b-owl"]); await svc.tick()
+    assert svc.library_view()["pending"]["items"] == ["b-owl"]
+
+
+async def test_a_cycle_upload_reports_time_left(svc, monkeypatch):
+    a, b = _pic(svc, (200, 0, 0)), _pic(svc, (0, 200, 0))
+    seen = []
+    real = svc.device._inner.send_gif
+
+    async def spy(data, slot=0, timeout=30):
+        seen.append(dict(svc.sending))
+        await real(data, slot, timeout)
+    monkeypatch.setattr(svc.device._inner, "send_gif", spy)
+    await svc.show_library([a, b]); await svc.tick()
+    assert [s["done"] for s in seen] == [0, 1] and all(s["total"] == 2 for s in seen)
+    assert seen[0]["eta_s"] >= seen[1]["eta_s"] >= 0
 
 
 async def test_a_full_panel_makes_room_by_replacing_slots_not_in_the_pick(svc):
@@ -590,7 +629,7 @@ async def test_deleting_a_showing_item_takes_it_out_of_the_cycle(svc):
 async def test_a_scrolling_message_is_not_slowed_down_to_fill_its_turn(svc):
     import io
     m = svc.library.add_message("lunch is here, come and get it", "ffffff", "scroll")["id"]
-    await svc.show_library([m]); await svc.tick()
+    await svc.show_library([m, "b-owl"]); await svc.tick()
     with Image.open(io.BytesIO(svc.device.slots[svc.device.playing[0]])) as im:
         durs = []
         for i in range(im.n_frames):

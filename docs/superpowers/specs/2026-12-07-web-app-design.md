@@ -97,6 +97,9 @@ no second process, and the CLI and web share one service.
 - The clock shows alone.
 - Max 40 characters per message.
 - Max 29 items in a cycle.
+- After testing (a single pick took almost a minute): a single new thing goes up as one loop
+  (like the CLI), not as a 30 s slot file. "Showing now" only appears once the panel confirmed; until
+  then the app says "Getting it ready…" with progress and time left.
 - Slots are a cache, so `pixowl mode gallery` (play everything saved on the panel) also plays what
   the web app sent there.
 

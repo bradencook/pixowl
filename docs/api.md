@@ -118,8 +118,10 @@ For external tools that want a live layer without writing an add-on:
 `GET /` serves the web app and `GET /app/…` its files. These need no token (they hold no
 secrets); everything below does, like the rest of the API.
 
-- `GET /v1/library`: `{"items": [...], "showing": [ids], "sending": {"done": 1, "total": 3} | null,
-  "showing_text": "…", "connected": true, "paused": false, "power": "on"}`. Items are
+- `GET /v1/library`: `{"items": [...], "showing": [ids], "pending": null | {"items": [ids], "sending": …},
+  "sending": {"done": 1, "total": 3, "eta_s": 40} | null, "showing_text": "…", "connected": true,
+  "paused": false, "power": "on"}`. `showing` only lists a pick once the panel has confirmed it;
+  until then it is `pending`, with upload progress (`eta_s` is null while files are prepared). Items are
   `{"id", "kind": "picture" | "message" | "builtin", "name", "builtin"}`; user items come newest
   first, then the built-ins `b-owl`, `b-clock` and `b-<effect>`. `showing` lists item ids, also
   when the owl, clock or an effect is up for another reason.
@@ -133,8 +135,10 @@ secrets); everything below does, like the rest of the API.
   whether it sits still (`fit`) or had to scroll.
 - `DELETE /v1/library/{id}`: deletes something people added (400 for built-ins). If it was
   showing, it leaves the cycle; the last one going unpins.
-- `PUT /v1/showing`: `{"items": [ids]}`. One shows on its own; several take turns (about 30 s
-  each, saved on the panel). The clock only shows on its own; at most 29 at once (plus the owl).
+- `PUT /v1/showing`: `{"items": [ids]}`. One shows on its own: played from its saved slot if it
+  has one, else sent as a single loop (seconds, like `pixowl show`). Several take turns: each is
+  saved on the panel holding about 30 s of play, so the first time is slower (a 158 KB fire
+  took 23 s) and later picks of the same things are instant. The clock only shows on its own; at most 29 at once (plus the owl).
   Returns at once; uploads happen in the background and `sending` reports them. Same as
   `PUT /v1/mode` with `{"kind": "library", "items": [...]}`, which waits for the panel.
 

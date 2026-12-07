@@ -1,3 +1,4 @@
+import asyncio
 import pytest
 from PIL import Image
 
@@ -151,3 +152,45 @@ async def test_paused_service_never_reconnects(svc):
     assert await svc._ensure_connected() is False
     await svc.tick()
     assert not svc.device.connected
+
+
+class SlowDevice(FakeDevice):
+    """Every operation takes a while; records how many overlap."""
+
+    def __init__(self):
+        super().__init__()
+        self.inflight = self.max_inflight = 0
+
+    def __getattribute__(self, name):
+        attr = super().__getattribute__(name)
+        if name in ("connect", "send_gif", "play_slots", "text", "brightness", "delete_slot", "clock", "send_raw"):
+            async def slow(*a, **kw):
+                self.inflight += 1
+                self.max_inflight = max(self.max_inflight, self.inflight)
+                try:
+                    await asyncio.sleep(0.05)
+                    return await attr(*a, **kw)
+                finally:
+                    self.inflight -= 1
+            return slow
+        return attr
+
+
+async def test_commands_and_tick_never_overlap_on_the_device(tmp_home, tmp_path):
+    cfg = config.load_config()
+    cfg["device"]["address"] = "00000000-0000-0000-0000-000000000000"
+    dev = SlowDevice()
+    svc = Service(cfg, {}, dev, clock=Clock())
+    files = [png(tmp_path / f"{i}.png", (40 * i, 10, 10)) for i in range(1, 4)]
+
+    async def ticker():
+        for _ in range(40):
+            await svc.tick()
+            await asyncio.sleep(0.01)
+
+    await asyncio.gather(svc.set_mode({"kind": "gallery", "items": files, "every": 30}), ticker(),
+                         svc.overlay("say", {"text": "hi"}, 5))
+    assert dev.max_inflight == 1
+    uploads = [c for c in dev.calls if c[0] == "send_gif" and c[1][1] in (1, 2, 3)]
+    assert sorted(u[1][1] for u in uploads) == [1, 2, 3]          # each slot exactly once
+    assert dev.names().count("text") == 1

@@ -17,7 +17,7 @@ from pathlib import Path
 
 from glowl import config as cfgmod
 from glowl import paths
-from glowl.device import Device, DeviceError
+from glowl.device import SerialDevice, Device, DeviceError
 from glowl.render import clockface, effects, gif, owl
 from glowl.render.gallery import (GALLERY_ENCODER, GALLERY_MAX_SLOTS, OWL_SLOT, VERIFIED_STORAGE_BYTES,
                                   gallery_gif, item_hash)
@@ -37,7 +37,9 @@ class ServicePaused(Exception):
 
 class Service:
     def __init__(self, cfg: dict, state: dict, device: Device, addons: list | None = None, clock=time.time):
-        self.cfg, self.state, self.device, self.clock = cfg, state, device, clock
+        self.cfg, self.state, self.clock = cfg, state, clock
+        self.device = device if isinstance(device, SerialDevice) else SerialDevice(device)
+        self._draw = asyncio.Lock()      # one screen change at a time (tick vs. commands)
         self.addons = list(addons or [])
         self.addon_errors: dict[str, str] = {}
         self.paused = False
@@ -126,12 +128,14 @@ class Service:
         self.screen = screen
         self.idle_since = (self.idle_since or now) if screen.kind == "idle" else None
         key = self._key(screen, now)
-        if key != self.last_key and await self._ensure_connected():
-            try:
-                await self.apply(screen)
-                self.last_key = key
-            except DeviceError as e:
-                log.info("draw failed: %s", e)
+        if key != self.last_key and not self._draw.locked():   # a command is mid-draw: let it finish
+            async with self._draw:
+                if await self._ensure_connected():
+                    try:
+                        await self.apply(screen)
+                        self.last_key = key
+                    except DeviceError as e:
+                        log.info("draw failed: %s", e)
         exit_min = float(self.cfg["service"].get("exit_after_idle_min") or 0)
         if exit_min and self.idle_since and now - self.idle_since > exit_min * 60:
             await self.prepare_exit()
@@ -277,13 +281,14 @@ class Service:
             gif.validate_image(params["path"])
         if op == "effect" and params.get("name") not in effects.EFFECTS:
             raise ValueError(f"effect must be one of {', '.join(effects.EFFECTS)}")
-        await self._connect_now()
-        now = self.clock()
-        self.overlay_ = Overlay(op, dict(params), now + float(secs), f"{op}-{now}")
-        screen = decide(self._state(), now)
-        if screen.kind == "overlay":
-            await self.apply(screen)
-            self.last_key = self._key(screen, now)
+        async with self._draw:
+            await self._connect_now()
+            now = self.clock()
+            self.overlay_ = Overlay(op, dict(params), now + float(secs), f"{op}-{now}")
+            screen = decide(self._state(), now)
+            if screen.kind == "overlay":
+                await self.apply(screen)
+                self.screen, self.last_key = screen, self._key(screen, now)
 
     def _copy_in(self, kind: str, files: list[str]) -> list[str]:
         d = paths.pinned_dir() / f"{kind}-{int(self.clock() * 1000)}"
@@ -335,15 +340,16 @@ class Service:
             raise ValueError("say: text is required")
         self.cfg["pinned"] = mode
         cfgmod.save_config(self.cfg)
-        self.overlay_, self.last_key = None, None
-        try:
-            await self._connect_now()
-        except DeviceError:
-            return False
-        now = self.clock()
-        screen = decide(self._state(), now)
-        await self.apply(screen)
-        self.screen, self.last_key = screen, self._key(screen, now)
+        async with self._draw:
+            self.overlay_, self.last_key = None, None
+            try:
+                await self._connect_now()
+            except DeviceError:
+                return False
+            now = self.clock()
+            screen = decide(self._state(), now)
+            await self.apply(screen)
+            self.screen, self.last_key = screen, self._key(screen, now)
         return True
 
     def set_idle(self, kind: str) -> None:

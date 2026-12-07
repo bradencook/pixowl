@@ -4,6 +4,7 @@ mode in CREDITS.md). All use of pypixelcolor internals lives in BleDevice only."
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 from collections.abc import Sequence
 from datetime import datetime
@@ -188,3 +189,26 @@ async def scan(timeout: float = 8) -> list[tuple[str, str]]:
     from bleak import BleakScanner
     found = await BleakScanner.discover(timeout=timeout)
     return sorted((d.address, d.name) for d in found if d.name and d.name.startswith("LED_BLE"))
+
+
+class SerialDevice:
+    """Wraps a Device so only one operation touches the panel at a time. pypixelcolor has no
+    lock of its own: two overlapping plans interleave chunks on one ACK stream and can corrupt
+    slot data (and two connects would leak a BLE link)."""
+
+    def __init__(self, inner):
+        object.__setattr__(self, "_inner", inner)
+        object.__setattr__(self, "_lock", asyncio.Lock())
+
+    def __setattr__(self, name, value):
+        setattr(self._inner, name, value)
+
+    def __getattr__(self, name):
+        attr = getattr(self._inner, name)
+        if not inspect.iscoroutinefunction(attr):
+            return attr
+
+        async def serialized(*a, **kw):
+            async with self._lock:
+                return await attr(*a, **kw)
+        return serialized

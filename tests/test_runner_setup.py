@@ -31,3 +31,14 @@ def test_setup_no_panels(tmp_home, monkeypatch, capsys):
     monkeypatch.setattr(setup, "scan", fake_scan)
     assert setup.run_setup(config.load_config(), Client()) == 1
     assert "No panels found" in capsys.readouterr().err
+
+
+def test_service_log_rotates_and_is_not_doubled(tmp_home, monkeypatch):
+    import logging
+    import logging.handlers
+    from glowl import runner
+    monkeypatch.setattr("sys.stderr.isatty", lambda: False, raising=False)
+    runner._setup_logging()
+    hs = logging.getLogger().handlers
+    assert any(isinstance(h, logging.handlers.RotatingFileHandler) and h.maxBytes > 0 for h in hs)
+    assert not any(type(h) is logging.StreamHandler for h in hs)   # launchd already captures stderr

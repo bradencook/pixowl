@@ -27,11 +27,16 @@ def validate_image(path) -> None:
     try:
         with Image.open(p) as im:
             w, h = im.size
-            n = getattr(im, "n_frames", 1)
+            if max(w, h) > MAX_SIDE:
+                raise InvalidImage(f"{p.name} is {w}x{h}; the limit is {MAX_SIDE} px per side")
+            n = 0
+            for frame in ImageSequence.Iterator(im):   # decode every frame: catches truncated files
+                frame.load()
+                n += 1
+    except InvalidImage:
+        raise
     except Exception as e:
-        raise InvalidImage(f"{p.name} isn't an image glowl can read") from e
-    if max(w, h) > MAX_SIDE:
-        raise InvalidImage(f"{p.name} is {w}x{h}; the limit is {MAX_SIDE} px per side")
+        raise InvalidImage(f"{p.name} isn't an image glowl can read (damaged or unsupported)") from e
     if n < 1:
         raise InvalidImage(f"{p.name} has no frames")
 

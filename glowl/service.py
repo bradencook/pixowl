@@ -31,6 +31,15 @@ IDLE_KINDS = ("owl", "clock", "gallery")
 CONNECT_TIMEOUT = 15
 
 
+def _describe(screen) -> str:
+    p = screen.payload
+    if isinstance(p, dict) and p.get("path"):
+        return Path(p["path"]).name
+    if isinstance(p, dict) and p.get("kind"):
+        return f"the pinned {p['kind']}"
+    return f"the {screen.kind} screen"
+
+
 class ServicePaused(Exception):
     """glowl is paused (Bluetooth released); resume it first."""
 
@@ -134,8 +143,13 @@ class Service:
                     try:
                         await self.apply(screen)
                         self.last_key = key
+                        self.warnings = [w for w in self.warnings if not w.startswith("couldn't show")]
                     except DeviceError as e:
                         log.info("draw failed: %s", e)
+                    except Exception as e:      # bad content: report once, don't retry 4x a second
+                        log.exception("couldn't draw %s", screen.kind)
+                        self.last_key = key
+                        self.warnings.append(f"couldn't show {_describe(screen)}: {e}")
         exit_min = float(self.cfg["service"].get("exit_after_idle_min") or 0)
         if exit_min and self.idle_since and now - self.idle_since > exit_min * 60:
             await self.prepare_exit()

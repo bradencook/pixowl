@@ -85,3 +85,27 @@ async def test_mode_and_idle_and_layers(aiohttp_client, svc):
     r = await c.post("/v1/layers/ext", json={"gif_b64": base64.b64encode(b"GIF89a").decode(), "attention": True})
     assert r.status == 200 and svc.layers["ext"].attention
     assert (await c.delete("/v1/layers/ext")).status == 200 and "ext" not in svc.layers
+
+
+def _truncated_png(tmp_path):
+    p = tmp_path / "full.png"
+    Image.effect_noise((64, 64), 80).convert("RGB").save(p)
+    data = p.read_bytes()
+    return data[: len(data) // 2]
+
+
+async def test_show_rejects_truncated_image_400_before_device(aiohttp_client, svc, tmp_path):
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.post("/v1/overlay", json={"op": "show", "filename": "half.png",
+                                          "image_b64": base64.b64encode(_truncated_png(tmp_path)).decode()})
+    assert r.status == 400 and "image" in (await r.json())["error"]
+    assert svc.device.calls == []
+
+
+async def test_unexpected_error_is_json_500(aiohttp_client, svc, monkeypatch):
+    def boom():
+        raise RuntimeError("kaput")
+    monkeypatch.setattr(svc, "status", boom)
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.get("/v1/status")
+    assert r.status == 500 and "error" in await r.json()

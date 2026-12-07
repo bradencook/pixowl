@@ -26,6 +26,21 @@ async def _main(cfg: dict) -> None:
         await runner.cleanup()
 
 
+def _setup_logging() -> None:
+    """Rotating log file (1 MB x 3). Echo to the terminal only when there is one: under
+    launchd/systemd stderr is already captured, and echoing would log every line twice."""
+    import logging.handlers
+    paths.ensure_dirs()
+    handlers: list[logging.Handler] = [
+        logging.handlers.RotatingFileHandler(paths.log_path(), maxBytes=1_000_000, backupCount=2)]
+    if sys.stderr.isatty():
+        handlers.append(logging.StreamHandler())
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s",
+                        handlers=handlers, force=True)
+    for noisy in ("pypixelcolor", "bleak", "aiohttp.access"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
+
 def run_service() -> int:
     paths.ensure_dirs()
     held = lock.single_instance()
@@ -33,13 +48,7 @@ def run_service() -> int:
         print("glowl: the service is already running", file=sys.stderr)
         return 1
     try:
-        log = paths.log_path()
-        if log.exists() and log.stat().st_size > 1_000_000:
-            log.write_text("")
-        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s",
-                            handlers=[logging.FileHandler(log), logging.StreamHandler()], force=True)
-        for noisy in ("pypixelcolor", "bleak", "aiohttp.access"):
-            logging.getLogger(noisy).setLevel(logging.WARNING)
+        _setup_logging()
         cfg = config.load_config()
         if cfg.get("_error"):
             logging.getLogger("glowl").error("config problem, using defaults: %s", cfg["_error"])

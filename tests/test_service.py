@@ -194,3 +194,15 @@ async def test_commands_and_tick_never_overlap_on_the_device(tmp_home, tmp_path)
     uploads = [c for c in dev.calls if c[0] == "send_gif" and c[1][1] in (1, 2, 3)]
     assert sorted(u[1][1] for u in uploads) == [1, 2, 3]          # each slot exactly once
     assert dev.names().count("text") == 1
+
+
+async def test_broken_pinned_file_does_not_wedge_the_loop(svc, tmp_path):
+    """A pinned image that fails to decode is reported once, not retried 4x a second forever."""
+    bad = tmp_path / "bad.gif"
+    bad.write_bytes(b"GIF89a" + b"\x00" * 40)
+    svc.cfg["pinned"] = {"kind": "show", "path": str(bad)}
+    await svc.tick()
+    n = len(svc.device.calls)
+    await svc.tick(); await svc.tick()
+    assert len(svc.device.calls) == n
+    assert any("bad.gif" in w for w in svc.status()["warnings"])

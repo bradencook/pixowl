@@ -9,7 +9,10 @@ import ipaddress
 import time
 from pathlib import Path
 
+import logging
+
 from aiohttp import web
+from PIL import Image
 
 from glowl import paths
 from glowl.device import DeviceError
@@ -18,6 +21,7 @@ from glowl.screen import Layer
 from glowl.service import Service, ServicePaused
 
 MAX_UPLOAD = 20 * 1024 * 1024
+log = logging.getLogger("glowl.api")
 
 
 class BadRequest(Exception):
@@ -47,6 +51,11 @@ async def _errors(request, handler):
         return _err(503, "panel not reachable")
     except (BadRequest, InvalidImage, ValueError, KeyError, TypeError) as e:
         return _err(400, str(e).strip("'\"") or type(e).__name__)
+    except (OSError, Image.DecompressionBombError) as e:
+        return _err(400, f"couldn't read the image: {e}")
+    except Exception:
+        log.exception("unexpected error in %s %s", request.method, request.path)
+        return _err(500, "internal error; see `glowl service logs`")
 
 
 def _auth(token: str):

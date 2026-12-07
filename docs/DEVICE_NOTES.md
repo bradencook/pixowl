@@ -60,6 +60,18 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
   ignored. To hold an item ~30 s, repeat/stretch frames to 30 s.
 - Frame cap: keep ≤ 180 frames per slot (240 failed once, but that was before the playlist fix).
 
+## Live drawing ("fun mode")
+
+- **Measured 2026-12-07** (Mac, stock firmware): `set_fun_mode(True)` (`05 00 04 01 01`) puts
+  the panel into a per-pixel drawing mode. `set_pixel` (`0A 00 05 01 00 R G B X Y`) needs no
+  ACK; each write took ≈ 27 ms on the sending side, so ≈ 33 pixels/s at most. Lines drawn at
+  5, 10, 20 and 33 px/s showed no gaps, and a 4-pixel snake at 10 moves/s (2 pixels per
+  move) looked smooth.
+- Leaving fun mode (`set_fun_mode(False)`) returns the panel to its saved playlist (it showed
+  the owl).
+- For comparison, a full-frame update as a ~125 B GIF takes ≈ 225 ms with ACKs (≈ 4.5/s):
+  fine for animations, too slow for games.
+
 ## GIF encoding that works well
 
 - 32x32, shared global palette, no dithering, disposal 1. Pillow merges identical frames — to

@@ -284,7 +284,7 @@ def _print_status(st: dict) -> None:
 
 
 def _friendly(e: PixowlError) -> str:
-    if e.status == 409:
+    if e.status == 409 and str(e) == "paused":
         return "pixowl is paused — run `pixowl service resume`"
     if e.status == 503:
         return "panel not reachable — is it powered on, nearby, and is the phone app closed?"

@@ -30,3 +30,15 @@ async def test_fake_requires_connection():
     d = FakeDevice()
     with pytest.raises(DeviceError):
         await d.power(True)
+
+
+async def test_fake_live_canvas():
+    d = FakeDevice()
+    await d.connect()
+    await d.live(True)
+    await d.pixel(1, 2, "ff0000")
+    await d.pixel(1, 2, "000000")
+    await d.pixel(5, 5, "00ff00")
+    assert d.canvas == {(5, 5): "00ff00"}
+    await d.live(False)
+    assert d.canvas == {} and d.names() == ["live", "pixel", "pixel", "pixel", "live"]

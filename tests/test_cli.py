@@ -231,3 +231,10 @@ def test_status_says_what_auto_means(calls, capsys):
 def test_idle_help_talks_about_falling_back(capsys):
     out = _help(capsys, "idle")
     assert "falls back" in out and "gallery" in out and "clock" in out
+
+
+def test_busy_panel_is_not_reported_as_paused(calls, capsys):
+    calls.fake.fail = PixowlError("the panel is being drawn by snake", 409)
+    assert cli.main(["say", "hi"]) == 1
+    err = capsys.readouterr().err
+    assert "snake" in err and "paused" not in err

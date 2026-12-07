@@ -34,3 +34,13 @@ def test_clock_mode_rejects_style():
 
 def test_set_time():
     assert protocol.set_time(datetime(2026, 12, 7, 7, 8, 25)) == bytes.fromhex("0800018007081900")
+
+
+def test_live_mode_and_pixel_bytes():
+    assert protocol.live_mode(True) == bytes([5, 0, 4, 1, 1])
+    assert protocol.live_mode(False) == bytes([5, 0, 4, 1, 0])
+    assert protocol.pixel(3, 31, "ff8000") == bytes([10, 0, 5, 1, 0, 0xFF, 0x80, 0x00, 3, 31])
+    with pytest.raises(ValueError):
+        protocol.pixel(32, 0, "ffffff")
+    with pytest.raises(ValueError):
+        protocol.pixel(0, 0, "fff")

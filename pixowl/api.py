@@ -18,7 +18,7 @@ from pixowl import paths
 from pixowl.device import DeviceError
 from pixowl.render.gif import InvalidImage
 from pixowl.screen import Layer
-from pixowl.service import Service, ServicePaused
+from pixowl.service import Service, PanelBusy, ServicePaused
 
 MAX_UPLOAD = 20 * 1024 * 1024
 log = logging.getLogger("pixowl.api")
@@ -47,6 +47,8 @@ async def _errors(request, handler):
         raise
     except ServicePaused:
         return _err(409, "paused")
+    except PanelBusy as e:
+        return _err(409, str(e))
     except DeviceError:
         return _err(503, "panel not reachable")
     except (BadRequest, InvalidImage, ValueError, KeyError, TypeError) as e:
@@ -193,6 +195,24 @@ def create_app(service: Service, token: str = "") -> web.Application:
         if not isinstance(slots, list) or not slots or not all(isinstance(x, int) for x in slots):
             raise BadRequest("slots must be a list of slot numbers, e.g. [2, 5]")
         await service.gallery_remove(slots)
+        return web.json_response({"ok": True})
+
+    @r.post("/v1/live")
+    async def live_start(request):
+        await service.live_start((await _body(request)).get("owner"))
+        return web.json_response({"ok": True})
+
+    @r.post("/v1/live/pixels")
+    async def live_pixels(request):
+        b = await _body(request)
+        if not isinstance(b.get("pixels"), list):
+            raise BadRequest('pixels must be a list like [[x, y, "ff0000"], ...]')
+        await service.live_pixels(str(b.get("owner")), b["pixels"])
+        return web.json_response({"ok": True})
+
+    @r.post("/v1/live/stop")
+    async def live_stop(request):
+        await service.live_stop(str((await _body(request)).get("owner")))
         return web.json_response({"ok": True})
 
     @r.put("/v1/power")

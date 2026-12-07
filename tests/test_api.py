@@ -156,3 +156,14 @@ async def test_gallery_list_and_remove_routes(aiohttp_client, svc, tmp_path):
     assert (await (await c.get("/v1/gallery")).json())["items"] == [{"slot": 2, "name": "dog.png"}]
     assert (await c.post("/v1/gallery/remove", json={"slots": [7]})).status == 400
     assert (await c.post("/v1/gallery/remove", json={"slots": "1"})).status == 400
+
+
+async def test_live_routes(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    assert (await c.post("/v1/live", json={"owner": "snake"})).status == 200
+    assert (await c.post("/v1/live/pixels", json={"owner": "snake", "pixels": [[1, 1, "ff0000"]]})).status == 200
+    assert svc.device.canvas == {(1, 1): "ff0000"}
+    assert (await c.post("/v1/live/pixels", json={"owner": "other", "pixels": []})).status == 409
+    assert (await c.post("/v1/live/pixels", json={"owner": "snake", "pixels": "x"})).status == 400
+    assert (await c.post("/v1/live/stop", json={"owner": "snake"})).status == 200
+    assert svc.live_owner is None

@@ -34,6 +34,8 @@ class Device(Protocol):
     async def brightness(self, level: int) -> None: ...
     async def power(self, on: bool) -> None: ...
     async def set_time(self) -> None: ...
+    async def live(self, on: bool) -> None: ...                      # per-pixel drawing mode
+    async def pixel(self, x: int, y: int, rgb: str) -> None: ...      # only while live
 
 
 class BleDevice:
@@ -86,9 +88,15 @@ class BleDevice:
             await self.disconnect()
             raise DeviceError(f"{name} failed ({type(e).__name__}: {e})") from e
 
-    async def send_raw(self, cmd: bytes, timeout: float = 12) -> None:
+    async def send_raw(self, cmd: bytes, timeout: float = 12, ack: bool = True) -> None:
         from pypixelcolor.lib.transport.send_plan import single_window_plan
-        await self._run(lambda: single_window_plan("raw", cmd), timeout)
+        await self._run(lambda: single_window_plan("raw", cmd, requires_ack=ack), timeout)
+
+    async def live(self, on: bool) -> None:
+        await self.send_raw(protocol.live_mode(on))
+
+    async def pixel(self, x: int, y: int, rgb: str) -> None:
+        await self.send_raw(protocol.pixel(x, y, rgb), timeout=3, ack=False)
 
     async def send_gif(self, data: bytes, slot: int = 0, timeout: float = 30) -> None:
         from pypixelcolor.commands.send_image import _build_send_plan
@@ -135,6 +143,7 @@ class FakeDevice:
         self.slots: dict[int, bytes] = {}
         self.last_gif: bytes | None = None
         self.playing: list[int] = []
+        self.canvas: dict[tuple[int, int], str] = {}   # live mode: lit pixels
 
     def _need(self):
         if not self.connected:
@@ -179,6 +188,17 @@ class FakeDevice:
 
     async def set_time(self) -> None:
         self._need(); self.calls.append(("set_time", ()))
+
+    async def live(self, on: bool) -> None:
+        self._need(); self.calls.append(("live", (on,))); self.canvas = {}
+
+    async def pixel(self, x: int, y: int, rgb: str) -> None:
+        self._need(); self.calls.append(("pixel", (x, y, rgb)))
+        protocol.pixel(x, y, rgb)                      # same validation as the real thing
+        if rgb.lstrip("#").lower() == "000000":
+            self.canvas.pop((x, y), None)
+        else:
+            self.canvas[(x, y)] = rgb.lstrip("#").lower()
 
     def names(self) -> list[str]:
         return [c[0] for c in self.calls]

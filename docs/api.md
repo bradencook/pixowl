@@ -93,6 +93,13 @@ panel was unreachable. It is applied on reconnect.
 `{"slots": [2, 5]}`. Deletes those slots and keeps the rest playing. 400 if a slot isn't in the
 gallery. To add, use `PUT /v1/mode` with `"kind": "gallery", "add": true`.
 
+### Live drawing: `POST /v1/live`, `/v1/live/pixels`, `/v1/live/stop`
+For games and other real-time drawing. `{"owner": "snake"}` takes the screen (starting from
+black); background screens wait. `{"owner": "snake", "pixels": [[x, y, "ff0000"], ...]}` sets up
+to 256 pixels (`"000000"` turns one off; an empty list keeps the session alive). The panel takes
+≈ 33 pixels/s, so send only what changed. `{"owner": "snake"}` to `/v1/live/stop` hands the
+panel back. A session that sends nothing for 10 s is ended. 409 if someone else owns it.
+
 ### `PUT /v1/power`
 `{"on": true | false}`
 

@@ -37,3 +37,19 @@ def clock_mode(style: int, h24: bool, show_date: bool, when: datetime) -> bytes:
 def set_time(when: datetime) -> bytes:
     """Same packet as 'get device info': the panel answers with info, not an ACK."""
     return bytes([8, 0, 0x01, 0x80, when.hour, when.minute, when.second, 0])
+
+
+def live_mode(on: bool) -> bytes:
+    """Enter/leave per-pixel drawing ("fun mode"); leaving returns to the saved playlist.
+    Layout from pypixelcolor's set_fun_mode (credited in CREDITS.md)."""
+    return bytes([5, 0, 4, 1, 1 if on else 0])
+
+
+def pixel(x: int, y: int, rgb: str, size: int = 32) -> bytes:
+    """Set one pixel in live mode. The panel sends no ACK for this one (≈ 27 ms per write).
+    Layout from pypixelcolor's set_pixel."""
+    rgb = rgb.lstrip("#")
+    if len(rgb) != 6:
+        raise ValueError(f"colour must be 6 hex digits (got {rgb!r})")
+    r, g, b = (int(rgb[i:i + 2], 16) for i in (0, 2, 4))
+    return bytes([10, 0, 5, 1, 0, r, g, b, _u8("x", x, 0, size - 1), _u8("y", y, 0, size - 1)])

@@ -448,3 +448,54 @@ async def test_an_add_cut_short_by_a_dropped_panel_resumes_without_duplicates(sv
     await svc.tick()
     assert sorted(svc.device.slots) == [1, 2, 3, 4, 5, 6] + ([30] if 30 in svc.device.slots else [])
     assert [i["name"] for i in svc.gallery_list()][3:] == ["n1.png", "n2.png", "n3.png"]
+
+
+# ---------------------------------------------------------------- live drawing
+async def test_live_session_draws_pixels_and_holds_the_screen(svc):
+    await svc.live_start("snake")
+    assert svc.device.names()[-2:] == ["send_gif", "live"]          # black frame, then live mode
+    await svc.live_pixels("snake", [[1, 2, "ff0000"], [3, 4, "00ff00"]])
+    assert svc.device.canvas == {(1, 2): "ff0000", (3, 4): "00ff00"}
+    n = len(svc.device.calls)
+    svc.set_layer("claude", Layer("claude", "k9", b"GIF89a"))
+    svc.last_key = None
+    await svc.tick()
+    assert svc.device.calls[n:] == [], "background screens wait while a live session runs"
+    assert svc.status()["showing"] == "snake (live)"
+
+
+async def test_live_stop_hands_the_panel_back(svc):
+    await svc.live_start("snake")
+    await svc.live_stop("snake")
+    assert ("live", (False,)) in svc.device.calls
+    await svc.tick()
+    assert ("play_slots", ([OWL_SLOT],)) in svc.device.calls[-2:]
+
+
+async def test_only_the_owner_can_draw(svc):
+    await svc.live_start("snake")
+    with pytest.raises(ValueError, match="snake"):
+        await svc.live_start("tetris")
+    with pytest.raises(ValueError, match="snake"):
+        await svc.live_pixels("tetris", [[0, 0, "ffffff"]])
+
+
+async def test_a_silent_live_session_expires(svc):
+    await svc.live_start("snake")
+    svc.clock.t += 11
+    await svc.tick()
+    assert svc.live_owner is None and ("live", (False,)) in svc.device.calls
+
+
+async def test_live_wakes_leds_that_were_off(svc):
+    await svc.set_power(False)
+    await svc.live_start("snake")
+    assert svc.status()["power"] == "on"
+
+
+async def test_bad_pixels_are_refused_before_anything_is_sent(svc):
+    await svc.live_start("snake")
+    n = len(svc.device.calls)
+    with pytest.raises(ValueError):
+        await svc.live_pixels("snake", [[0, 0, "ffffff"], [40, 0, "ffffff"]])
+    assert svc.device.calls[n:] == []

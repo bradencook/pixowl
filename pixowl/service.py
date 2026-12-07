@@ -15,10 +15,13 @@ import shutil
 import time
 from pathlib import Path
 
+from PIL import Image
+
 from pixowl import config as cfgmod
 from pixowl import paths
 from pixowl.device import SerialDevice, Device, DeviceError
 from pixowl.render import clockface, effects, gif, owl
+from pixowl import protocol
 from pixowl.gallerymap import GalleryMap
 from pixowl.render.gallery import (GALLERY_ENCODER, GALLERY_MAX_SLOTS, OWL_SLOT, VERIFIED_STORAGE_BYTES,
                                   gallery_gif, item_hash)
@@ -26,6 +29,8 @@ from pixowl.screen import Layer, Overlay, Screen, ScreenState, decide
 
 log = logging.getLogger("pixowl.service")
 
+LIVE_LEASE_SECS = 10.0     # a live session that sends nothing for this long is ended
+LIVE_MAX_PIXELS = 256      # per request
 MODE_KINDS = ("auto", "clock", "gallery", "show", "playlist", "effect", "say", "emoji", "owl")
 OVERLAY_OPS = ("say", "emoji", "show", "effect", "clock")
 IDLE_KINDS = ("owl", "clock", "gallery")
@@ -45,6 +50,10 @@ class ServicePaused(Exception):
     """pixowl is paused (Bluetooth released); resume it first."""
 
 
+class PanelBusy(ValueError):
+    """Another program is drawing on the panel live."""
+
+
 class Service:
     def __init__(self, cfg: dict, state: dict, device: Device, addons: list | None = None, clock=time.time):
         self.cfg, self.state, self.clock = cfg, state, clock
@@ -53,6 +62,8 @@ class Service:
         self.addons = list(addons or [])
         self.addon_errors: dict[str, str] = {}
         self.paused = False
+        self.live_owner: str | None = None       # a program drawing pixels live (e.g. a game)
+        self.live_seen = 0.0
         self.overlay_: Overlay | None = None
         self.layers: dict[str, Layer] = {}
         self.last_active = clock()
@@ -143,7 +154,11 @@ class Service:
         self.screen = screen
         self.idle_since = (self.idle_since or now) if screen.kind == "idle" else None
         key = self._key(screen, now)
-        if self.leds_off:                     # `pixowl off`: background activity must not wake the panel
+        if self.live_owner:                   # a live session owns the screen until it stops or goes quiet
+            if now - self.live_seen > LIVE_LEASE_SECS:
+                log.info("live session %s went quiet; taking the panel back", self.live_owner)
+                await self._live_end()
+        elif self.leds_off:                   # `pixowl off`: background activity must not wake the panel
             await self._ensure_connected()
         elif key != self.last_key and not self._draw.locked():   # a command is mid-draw: let it finish
             async with self._draw:
@@ -407,6 +422,62 @@ class Service:
               "tempo": float(mode.get("tempo") or 1.0)}
         return {"kind": "gallery", "pending": op}
 
+    # ------------------------------------------------------------------ live drawing
+    async def live_start(self, owner: str) -> None:
+        """Hand the screen to a program that draws pixel by pixel (≈ 33 pixels/s on the panel).
+        It keeps it until live_stop, or until it sends nothing for LIVE_LEASE_SECS."""
+        self._check_paused()
+        owner = str(owner or "").strip()
+        if not owner:
+            raise ValueError("live: owner (a short name) is required")
+        if self.live_owner and self.live_owner != owner:
+            raise PanelBusy(f"the panel is being drawn by {self.live_owner}; try again when it's done")
+        async with self._draw:
+            await self._connect_now()
+            await self._wake_for_command()
+            black = await asyncio.to_thread(gif.gif_bytes, [Image.new("RGB", (32, 32))], 1000)
+            await self.device.send_gif(black)       # start from a dark canvas whatever was showing
+            await self.device.live(True)
+            self.live_owner, self.live_seen = owner, self.clock()
+
+    def _check_live_owner(self, owner: str) -> None:
+        if not self.live_owner:
+            raise ValueError("no live session; start one first")
+        if owner != self.live_owner:
+            raise PanelBusy(f"the panel is being drawn by {self.live_owner}")
+
+    async def live_pixels(self, owner: str, pixels: list) -> None:
+        """[[x, y, "rrggbb"], ...]; "000000" turns a pixel off. An empty list just keeps the
+        session alive. Everything is checked before anything is sent."""
+        self._check_live_owner(owner)
+        if not isinstance(pixels, list) or len(pixels) > LIVE_MAX_PIXELS:
+            raise ValueError(f"pixels must be a list of at most {LIVE_MAX_PIXELS} [x, y, colour] entries")
+        try:
+            checked = [(int(x), int(y), str(c)) for x, y, c in pixels]
+            for x, y, c in checked:
+                protocol.pixel(x, y, c)
+        except (TypeError, ValueError) as e:
+            raise ValueError(f"bad pixel: {e}") from None
+        self.live_seen = self.clock()
+        async with self._draw:
+            for x, y, c in checked:
+                await self.device.pixel(x, y, c)
+        self.live_seen = self.clock()
+
+    async def live_stop(self, owner: str) -> None:
+        if self.live_owner is None:
+            return
+        self._check_live_owner(owner)
+        async with self._draw:
+            await self._live_end()
+
+    async def _live_end(self) -> None:
+        self.live_owner, self.last_key = None, None
+        try:
+            await self.device.live(False)
+        except DeviceError:
+            pass
+
     def _copy_in(self, kind: str, files: list[str]) -> list[str]:
         d = paths.pinned_dir() / f"{kind}-{int(self.clock() * 1000)}"
         d.mkdir(parents=True, exist_ok=True)
@@ -595,6 +666,8 @@ class Service:
 
     def _showing(self) -> str:
         """What's on the panel, in words, for `pixowl status`."""
+        if self.live_owner:
+            return f"{self.live_owner} (live)"
         sc = self.screen
         if not sc:
             return "-"

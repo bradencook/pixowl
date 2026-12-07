@@ -232,6 +232,18 @@ class Service:
             return dict(last)
         return {"kind": "gallery", "saved": True}
 
+    def _gallery_to_extend(self) -> dict:
+        """The gallery `--add` appends to. Refuses rather than guess: syncing without the full
+        file list would overwrite and delete the slots already on the panel."""
+        if not int(self.state.get("gallery_count") or 0):
+            return {}
+        last = self._saved_gallery()
+        if last.get("saved"):
+            raise ValueError("can't --add: pixowl doesn't have the files behind the gallery on the panel "
+                             "(it was saved by an older version). Give the whole set once: "
+                             "pixowl mode gallery FILES/FOLDERS")
+        return last
+
     def _playlist_item(self, pin: dict, now: float) -> str:
         items = pin.get("items") or []
         if now >= self.pl_next:
@@ -351,6 +363,8 @@ class Service:
             items = list(mode.get("items") or [])
             if mode.pop("add", False):
                 cur = self.cfg.get("pinned") or {}
+                if kind == "gallery":                # add to what's on the panel, whatever is pinned now
+                    cur = self._gallery_to_extend()
                 if cur.get("kind") == kind:
                     items = [p for p in cur.get("items", []) if Path(p).exists()] + items
                     for k in ("every", "fit", "knockout", "tempo"):

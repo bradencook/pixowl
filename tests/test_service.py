@@ -310,3 +310,22 @@ async def test_gallery_with_no_files_replays_what_is_on_the_panel(svc, tmp_path)
 async def test_gallery_with_no_files_and_nothing_saved_explains(svc):
     with pytest.raises(ValueError, match="no gallery"):
         await svc.set_mode({"kind": "gallery", "items": []})
+
+
+async def test_gallery_add_keeps_the_saved_gallery_even_when_something_else_is_pinned(svc, tmp_path):
+    files = [png(tmp_path / f"{i}.png", (40 * i, 10, 10)) for i in range(1, 4)]
+    await svc.set_mode({"kind": "gallery", "items": files, "every": 30})
+    await svc.set_mode({"kind": "owl"})
+    n = len(svc.device.calls)
+    await svc.set_mode({"kind": "gallery", "items": [png(tmp_path / "new.png", (9, 9, 200))], "add": True})
+    after = svc.device.calls[n:]
+    assert not [c for c in after if c[0] == "delete_slot"]
+    assert [c[1][1] for c in after if c[0] == "send_gif"] == [4]
+    assert ("play_slots", ([1, 2, 3, 4],)) in after
+
+
+async def test_gallery_add_refuses_when_the_panel_gallery_files_are_unknown(svc, tmp_path):
+    svc.state["gallery_count"] = 7                 # saved by an older pixowl: no file list
+    with pytest.raises(ValueError, match="--add"):
+        await svc.set_mode({"kind": "gallery", "items": [png(tmp_path / "new.png", (9, 9, 200))], "add": True})
+    assert not [c for c in svc.device.calls if c[0] in ("send_gif", "delete_slot")]

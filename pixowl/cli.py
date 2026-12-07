@@ -173,7 +173,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--knockout", action="store_true", help="turn a solid background colour black")
     p.add_argument("--fit", action="store_true", help="letterbox instead of cropping to fill")
     p.add_argument("--tempo", type=float, help="gallery/playlist: animation speed, 0.6 = slower, 1 = as made")
-    p.add_argument("--add", action="store_true", help="gallery/playlist: add to the current items instead of replacing")
+    p.add_argument("--add", action="store_true", help="add to the gallery on the panel (or the current playlist); without it, the files you give replace it")
     p.add_argument("--style", type=_style, metavar="0-8|custom", help="clock: " + style_help)
     text_opts(p)
 

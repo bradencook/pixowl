@@ -12,29 +12,30 @@ from PIL import Image
 from glowl.render import H, W
 from glowl.render.gif import gif_bytes
 
-OWL_PALETTE = {
-    "head": (196, 132, 72),
-    "head_mid": (160, 104, 54),
-    "head_dim": (122, 78, 40),
-    "speck": (120, 74, 36),
-    "chest": (236, 204, 150),
-    "face": (240, 214, 162),
-    "ruff": (150, 90, 42),
-    "rim": (110, 60, 24),
-    "eye": (255, 176, 0),
+OWL_PALETTE = {                 # bold and flat: few colours, strong light/dark contrast
+    "head": (216, 108, 28),
+    "head_mid": (168, 76, 16),
+    "head_dim": (118, 48, 8),
+    "speck": (96, 36, 4),
+    "chest": (255, 226, 168),
+    "face": (255, 242, 206),
+    "ruff": (150, 56, 8),
+    "rim": (40, 12, 0),
+    "eye": (255, 206, 0),
     "pupil": (0, 0, 0),
-    "glint": (255, 255, 235),
-    "lid": (176, 112, 58),
-    "beak": (255, 120, 30),
-    "tuft": (170, 104, 50),
-    "back": (128, 76, 34),
+    "glint": (255, 255, 255),
+    "lid": (190, 88, 20),
+    "beak": (255, 84, 0),
+    "tuft": (190, 86, 20),
+    "tuft_dark": (96, 36, 4),
+    "back": (96, 36, 4),
 }
 P = OWL_PALETTE
 
-CX, CY = 15.5, 17.5     # head centre
-RX, RY = 14.6, 13.6     # silhouette radii (px)
+CX, CY = 15.5, 18.6     # head centre (low, to leave room for the tufts)
+RX, RY = 14.6, 12.9     # silhouette radii (px)
 R0 = 13.0               # surface radius used for the face layout (px of arc per radian)
-EYE_U, EYE_Y = 6.4, 15.5
+EYE_U, EYE_Y = 6.4, 16.4
 EYE_R, PUPIL_R = 4.3, 2.1
 
 
@@ -65,18 +66,18 @@ def _surface(u: float, y: float, blink: bool):
         if d <= EYE_R + 0.9:
             return "rim"
     # beak: a downward triangle between and below the eyes
-    if 16.5 <= y <= 23.5 and au <= (23.8 - y) / 3.0 + 0.3:
+    if 17.4 <= y <= 24.4 and au <= (24.7 - y) / 3.0 + 0.3:
         return "beak"
     # facial disc: two overlapping discs around the eyes, with a dark ruff edge
     dl = math.hypot(u + EYE_U, y - EYE_Y)
     dr = math.hypot(u - EYE_U, y - EYE_Y)
     d = min(dl, dr)
-    if d <= 7.6 and y <= 25:
+    if d <= 7.6 and y <= 26:
         return "face"
-    if d <= 8.8 and y <= 26:
+    if d <= 8.8 and y <= 27:
         return "ruff"
     # chest bib at the bottom, speckled
-    if y >= 26.5 and au < 10:
+    if y >= 27.5 and au < 10:
         return "speck" if (int(u + 40) % 3 == 0 and int(y) % 2 == 0) else "chest"
     return _feathers(u, y, "speck")
 
@@ -91,9 +92,8 @@ def _feathers(u: float, y: float, edge: str) -> str:
     return "head"
 
 
-SHADE = {"head": ("head", "head_mid", "head_dim"), "speck": ("speck", "speck", "back"),
-         "back": ("back", "back", "back"), "chest": ("chest", "head", "head_mid"),
-         "face": ("face", "chest", "head"), "ruff": ("ruff", "ruff", "back")}
+SHADE = {"head": ("head", "head_mid", "head_dim"), "chest": ("chest", "chest", "head"),
+         "face": ("face", "face", "chest")}
 
 
 def _draw_head(img, yaw: float, blink: bool = False, bob: int = 0):
@@ -111,22 +111,23 @@ def _draw_head(img, yaw: float, blink: bool = False, bob: int = 0):
             key = _surface(theta * R0, y - bob, blink)
             facing = math.cos(a)                    # 1 at centre, 0 at the silhouette edge
             if key in SHADE:
-                key = SHADE[key][0 if facing > 0.55 else 1 if facing > 0.28 else 2]
+                key = SHADE[key][0 if facing > 0.42 else 1 if facing > 0.18 else 2]
             px[x, y] = P[key]
-    # ear tufts: solid triangles rooted in the head, leaning outward, that ride around the top
+    # ear tufts: tall triangles rooted in the head, leaning outward, riding around the top
     top = int(CY - RY) + bob
-    for ang in (-0.8, 0.8):
-        a = ang - yaw
-        if math.cos(a) < -0.3:
-            continue
-        tx = CX - 0.5 + RX * 0.8 * math.sin(a)
+    for ang in (-0.86, 0.86):
+        a = ang - yaw                                         # visible from every side
+        tx = CX - 0.5 + RX * 0.7 * math.sin(a)
         lean = 1 if math.sin(a) > 0 else -1
-        for i, half in enumerate((2.0, 1.5, 1.0, 0.5)):       # rows from the base up
-            y = top + 3 - i
-            cx = tx + lean * i * 0.7
-            for x in range(int(cx - half + 0.5), int(cx + half + 0.5) + 1):
+        rows = 7
+        for i in range(rows):                                 # base (in the head) → tip (row 0)
+            y = top + 2 - i
+            half = 3.0 * (1 - i / rows) + 0.3
+            cx = tx + lean * i * 0.75
+            for x in range(int(math.floor(cx - half + 0.5)), int(math.floor(cx + half + 0.5)) + 1):
                 if 0 <= x < W and 0 <= y < H:
-                    px[x, y] = P["tuft"] if i else P["head_mid"]
+                    outer = (x - cx) * lean > half - 1.2      # dark outer edge and tip
+                    px[x, y] = P["tuft_dark"] if outer or i >= rows - 2 else P["tuft"]
 
 
 def _frame(yaw: float, blink: bool = False, bob: int = 0) -> Image.Image:

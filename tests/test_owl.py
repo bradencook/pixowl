@@ -41,3 +41,11 @@ def test_owl_gif_small():
     data = owl.owl_gif()
     assert len(data) < 60_000
     assert Image.open(io.BytesIO(data)).n_frames <= 180
+
+
+def test_owl_has_big_ear_tufts():
+    """Tufts reach the top rows of the panel, clearly separate (dark gap between them)."""
+    front = owl.owl_frames()[0][0]
+    top = [(x, y) for y in range(3) for x in range(32) if front.getpixel((x, y)) != (0, 0, 0)]
+    assert len(top) >= 10
+    assert all(front.getpixel((x, 0)) == (0, 0, 0) for x in range(12, 20))  # gap between tufts

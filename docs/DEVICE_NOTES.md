@@ -41,6 +41,8 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
 - **Verified 2026-12-07:** saved slots survive power cycles; opening a BLE connection
   changes nothing on screen; `playlist [30]` on a fresh connection plays slot 30.
   (A "slots stopped persisting" theory from the same day was wrong and is retracted.)
+- **Built-in clock mode is stored on the panel.** Set it once and it stays through reconnects;
+  a power cycle returns the panel to its saved playlist.
 - **Unexplained, under watch:** in quick command sequences (clock mode → playlist within
   ~6 s, or playlist A → playlist B within ~12 s) the panel sometimes ended on the built-in
   clock, and once a clock command never showed at all. Best theory: the panel finishes the
@@ -73,6 +75,8 @@ to a built-in face before disconnecting for good.
 
 - Only one app can hold the panel's Bluetooth link. A second process (e.g. an old daemon
   started by another Claude session's hooks) makes every connect fail with no clear error.
+- A launchd user agent (`glowl service install`) can use Bluetooth: verified 2026-12-07,
+  service started by `launchctl kickstart` connected to the panel.
 - BLE permission belongs to the app that starts the service (the terminal, or launchd for a login service — see the hardware checklist).
 - Ambient light: `/usr/libexec/corebrightnessdiag status-info` → `AggregatedLux`.
 - Keep-awake while working: `caffeinate -s -w <pid>` (AC only; doesn't stop manual sleep).

@@ -477,6 +477,11 @@ def _preview(what: str, out: str) -> int:
     return 0
 
 
+def _sleep(secs: float) -> None:
+    import time
+    time.sleep(secs)
+
+
 def _service(action: str, cfg: dict) -> int:
     if action == "run":
         from pixowl.runner import run_service
@@ -497,6 +502,10 @@ def _service(action: str, cfg: dict) -> int:
     if action == "stop":
         if c.reachable():
             c.request("POST", "/v1/service/stop")
+            for _ in range(50):                   # don't return while the old one still answers
+                if not c.reachable():
+                    break
+                _sleep(0.2)
         print("stopped")
         return 0
     c.ensure_service()

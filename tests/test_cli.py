@@ -238,3 +238,12 @@ def test_busy_panel_is_not_reported_as_paused(calls, capsys):
     assert cli.main(["say", "hi"]) == 1
     err = capsys.readouterr().err
     assert "snake" in err and "paused" not in err
+
+
+def test_service_stop_waits_until_the_old_service_is_gone(tmp_home, monkeypatch):
+    answers = iter([True, True, True, False])
+    monkeypatch.setattr(Client, "reachable", lambda self: next(answers))
+    monkeypatch.setattr(Client, "request", lambda self, m, p, body=None, timeout=20: {"ok": True})
+    monkeypatch.setattr(cli, "_sleep", lambda s: None)
+    assert cli.main(["service", "stop"]) == 0
+    assert next(answers, "done") == "done", "kept checking until the service was gone"

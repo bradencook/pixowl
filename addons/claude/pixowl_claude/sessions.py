@@ -19,15 +19,17 @@ def pid_alive(pid) -> bool:
         return True
 
 
-class ColorWatcher:
+class TranscriptWatcher:
     """Claude Code appends {"type":"agent-color","agentColor":X} to the transcript when the user
-    runs /color. Transcripts get big, so read them incrementally."""
+    runs /color, and {"type":"custom-title","customTitle":X} on /rename. Transcripts get big, so
+    read them incrementally."""
 
     def __init__(self):
         self.pos: dict = {}
         self.color: dict = {}
+        self.title: dict = {}
 
-    def get(self, path):
+    def _read(self, path) -> None:
         if not path:
             return None
         try:
@@ -41,14 +43,24 @@ class ColorWatcher:
                     chunk = f.read()
                 cut = chunk.rfind(b"\n") + 1
                 for line in chunk[:cut].splitlines():
-                    if b'"agent-color"' in line:
+                    if b'"agent-color"' in line or b'"custom-title"' in line:
                         try:
-                            self.color[path] = json.loads(line).get("agentColor")
+                            rec = json.loads(line)
                         except Exception:
-                            pass
+                            continue
+                        if rec.get("type") == "agent-color":
+                            self.color[path] = rec.get("agentColor")
+                        elif rec.get("type") == "custom-title":
+                            self.title[path] = rec.get("customTitle") or None
                 self.pos[path] = start + cut
         except OSError:
             pass
+
+    def get(self, path):
+        """The session's /color, or None."""
+        if not path:
+            return None
+        self._read(path)
         c = self.color.get(path)
         return None if c in (None, "default") else c
 
@@ -68,7 +80,7 @@ def was_interrupted(transcript) -> bool:
 class Sessions:
     def __init__(self, sess_dir: Path):
         self.dir = sess_dir
-        self.colors = ColorWatcher()
+        self.colors = TranscriptWatcher()
         self.done_seen: dict = {}
         self.interrupts: dict = {}
 
@@ -97,6 +109,7 @@ class Sessions:
                     st = "ready"
             s["view_state"] = st
             s["color"] = self.colors.get(s.get("transcript")) or s.get("auto_color")
+            s["title"] = self.colors.title.get(s.get("transcript"))       # from /rename
             out.append(s)
         out.sort(key=lambda s: s.get("started", 0))
         return out

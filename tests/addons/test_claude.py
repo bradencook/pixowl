@@ -153,7 +153,7 @@ async def test_addon_reports_its_sessions_in_service_status(tmp_home):
     await addons.start_addons(svc)
     await a.tick(time.time())
     info = svc.status()["addon_info"]["claude"]
-    assert info["sessions"] == [{"project": "shop", "state": "working", "tool": "Bash",
+    assert info["sessions"] == [{"project": "shop", "name": None, "state": "working", "tool": "Bash",
                                  "color": info["sessions"][0]["color"]}]
 
 
@@ -196,3 +196,28 @@ def test_pixowl_claude_says_when_hooks_are_missing(tmp_home, monkeypatch, capsys
     _cli_status(monkeypatch, {**ST, "addon_info": {"claude": {"sessions": []}}})
     cli.main(["claude", "status"])
     assert "pixowl claude install" in capsys.readouterr().out
+
+
+def test_sessions_pick_up_the_name_from_rename(tmp_home, tmp_path):
+    from pixowl_claude.sessions import Sessions
+    tr = tmp_path / "t.jsonl"
+    tr.write_text('{"type":"user"}\n{"type":"custom-title","customTitle":"glowl","sessionId":"s1"}\n'
+                  '{"type":"agent-color","agentColor":"red"}\n{"type":"custom-title","customTitle":"pixowl"}\n')
+    hook.handle(ev("UserPromptSubmit", transcript_path=str(tr)), now=time.time())
+    p = paths.state_dir() / "claude" / "sessions" / "s1.json"
+    s = json.loads(p.read_text()); s["pid"] = os.getpid(); s["transcript"] = str(tr); p.write_text(json.dumps(s))
+    got = Sessions(p.parent).load()[0]
+    assert got["title"] == "pixowl" and got["color"] == "red"
+
+
+def test_pixowl_claude_shows_session_names(tmp_home, monkeypatch, capsys):
+    from pixowl import cli
+    monkeypatch.setattr(install, "is_installed", lambda: True)
+    st = {**ST, "addon_info": {"claude": {"sessions": [
+        {"project": "LED Display", "name": "pixowl", "state": "working", "tool": "Bash", "color": "red"},
+        {"project": "shop", "name": None, "state": "finished", "tool": None, "color": None}]}}}
+    _cli_status(monkeypatch, st)
+    cli.main(["claude", "status"])
+    out = capsys.readouterr().out
+    line = next(l for l in out.splitlines() if "LED Display" in l)
+    assert "pixowl" in line and "working (Bash)" in line

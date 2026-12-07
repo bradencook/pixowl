@@ -60,10 +60,11 @@ def _show(unpin: bool, cfg) -> int:
               + (f" — {pin} is pinned; pixowl claude to show sessions" if pin != "auto" else ""))
     if not sessions:
         print("no open Claude Code sessions")
-    wp = max((len(s["project"]) for s in sessions), default=0)
-    rows = [(s["project"], s["state"] + (f" ({s['tool']})" if s.get("tool") else ""), s.get("color") or "")
-            for s in sessions]
-    ws = max((len(r[1]) for r in rows), default=0)
-    for project, state, color in rows:
-        print(f"  {project:<{wp}}  {state:<{ws}}  {color}".rstrip())
+    rows = [("NAME", "PROJECT", "STATE", "COLOUR")] + [
+        (s.get("name") or "-", s["project"], s["state"] + (f" ({s['tool']})" if s.get("tool") else ""),
+         s.get("color") or "") for s in sessions]
+    widths = [max(len(r[i]) for r in rows) for i in range(3)]
+    if sessions:
+        for r in rows:
+            print("  " + "  ".join(f"{r[i]:<{widths[i]}}" for i in range(3)) + f"  {r[3]}".rstrip())
     return 0

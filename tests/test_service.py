@@ -344,14 +344,6 @@ async def test_off_stays_off_while_things_happen_in_the_background(svc):
     assert svc.status()["power"] == "off"
 
 
-async def test_reconnecting_while_off_keeps_the_leds_dark(svc):
-    await svc.set_power(False)
-    await svc.device.disconnect()
-    svc.next_connect = 0
-    await svc.tick()
-    assert ("power", (False,)) in svc.device.calls[-2:]
-
-
 async def test_on_redraws_and_a_command_while_off_turns_it_back_on(svc):
     await svc.set_power(False)
     await svc.set_power(True)
@@ -650,3 +642,56 @@ async def test_status_describes_saved_picks_in_words(svc):
     assert svc.status()["showing"] == "2 saved things taking turns (pinned)"
     await svc.show_library(["b-owl"]); await svc.tick()
     assert svc.status()["showing"] == "Owl (pinned)"
+
+
+# ---- a link that drops on its own: pixowl doesn't guess what the panel did meanwhile
+async def _drop(svc):
+    await svc.tick()                       # first connect + first draw
+    svc.device.calls.clear()
+    svc.device.connected = False           # unplugged, out of range, Mac asleep: we can't tell which
+    await svc.tick()
+
+
+async def test_a_dropped_link_is_reported_and_nothing_is_resent(svc):
+    await _drop(svc)
+    for _ in range(5):
+        await svc.tick()
+    assert svc.device.calls == [], "no reconnect just to re-send what was showing"
+    st = svc.status()
+    assert not st["connected"] and st["link_dropped_at"]
+    assert st["showing"] is None and st["power"] == "unknown"
+
+
+async def test_a_dropped_link_forgets_off(svc):
+    await svc.tick()
+    await svc.set_power(False)
+    svc.device.calls.clear()
+    svc.device.connected = False
+    await svc.tick()
+    assert not svc.leds_off, "unplugging turns the panel back on, so off can't be assumed"
+    assert svc.device.calls == []
+
+
+async def test_a_command_after_a_drop_reconnects_and_sends_only_that(svc):
+    await _drop(svc)
+    await svc.overlay("say", {"text": "hi"}, 5)
+    await svc.tick()
+    assert "brightness" not in svc.device.names() and "power" not in svc.device.names()
+    assert "text" in svc.device.names()
+    st = svc.status()
+    assert st["connected"] and st["link_dropped_at"] is None and st["power"] == "on"
+
+
+async def test_a_new_screen_after_a_drop_is_still_drawn(svc):
+    # Something new (a Claude session changing state, a command) isn't a guess: it's drawn.
+    await _drop(svc)
+    svc.set_layer("x", Layer(name="x", key="new", gif=b"GIF89a-new", priority=50))
+    await svc.tick()
+    assert "send_gif" in svc.device.names() and "brightness" not in svc.device.names()
+
+
+async def test_pausing_is_not_a_drop(svc):
+    await svc.tick()
+    await svc.pause()
+    await svc.tick()
+    assert svc.status()["link_dropped_at"] is None

@@ -8,7 +8,7 @@ running. Colours are hex without `#` (`ff8800`).
 | Command | What it does |
 |---|---|
 | `pixowl setup` | Scan for panels (`LED_BLE_…`), pick one, save it, restart the service, say hello. |
-| `pixowl status [--json]` | Connected or not, what's on screen, pinned mode, idle, brightness, add-ons, warnings. |
+| `pixowl status [--json]` | Connected or not, what's on screen, pinned mode, idle, brightness, add-ons, warnings. After the Bluetooth link drops on its own, it says when, and that what's on screen is unknown until pixowl sends something new. |
 
 ## Quick moments (play for `--secs`, then the panel goes back)
 
@@ -66,7 +66,7 @@ Attention layers (e.g. a Claude session that needs you) still break through a pi
 | `pixowl idle [owl\|clock\|gallery] [--after MIN]` | The fallback: what the panel shows once no add-on screen (e.g. a Claude session) has had activity for `--after` minutes, or right away when there are none (default 10, `0` = right away; stored as `display.idle_after_min`). `gallery` needs a gallery to have been saved; otherwise the clock shows. |
 | `pixowl clock-style [0-8\|custom]` | Default face for clocks. `custom` is pixowl's own face, re-sent every 10 minutes. |
 | `pixowl brightness [0-100\|auto\|manual]` | `auto` needs a brightness add-on (e.g. `macos_light`). |
-| `pixowl on` / `pixowl off` | LEDs on/off. Off stays off (add-ons, idle screens and reconnects won't wake it, and it survives a restart) until `pixowl on` or a display command you run. Nothing is lost. |
+| `pixowl on` / `pixowl off` | LEDs on/off. Off stays off (add-ons and idle screens won't wake it, and it survives a restart) until `pixowl on` or a display command you run. Nothing is lost. If the Bluetooth link drops (say the panel was unplugged, which turns it back on), pixowl forgets "off" rather than guess. |
 | `pixowl preview owl\|clock\|EFFECT OUT.png` | Render a contact sheet without a panel. |
 
 ## Claude Code add-on

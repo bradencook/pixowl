@@ -80,6 +80,11 @@ class Service:
         self.idle_since: float | None = None
         self.stopping = False
         self.sending: dict | None = None         # {"done", "total", "eta_s"} while a pick is being sent
+        # The link can drop on its own (unplugged, out of range, host asleep) and the panel can't
+        # tell us what it did meanwhile. Until we draw something new, we don't know what it shows.
+        self.link_up = False                     # we hold a link we opened and haven't let go of
+        self.has_connected = False               # set up brightness/power once per run, not per reconnect
+        self.link_dropped_at: float | None = None   # wall time of the drop; None once we know again
         self.library_shown: list[str] | None = None   # the library pick the panel has confirmed
         self._library: Library | None = None
 
@@ -93,6 +98,13 @@ class Service:
             self.conn_error = "panel not reachable"
             raise DeviceError("panel not reachable") from e
         self.conn_error, self.backoff = "", 1.0
+        self.link_up = True
+        if self.has_connected:
+            # A reconnect sends nothing: what the panel shows now is unknown, and re-sending what
+            # we last sent would be a guess. The next new screen or command is drawn as usual.
+            log.info("reconnected to the panel; nothing re-sent")
+            return
+        self.has_connected = True
         try:
             await self.device.brightness(int(self.cfg["display"]["brightness"]))
             if self.leds_off:
@@ -100,6 +112,16 @@ class Service:
         except DeviceError:
             pass
         self.last_key = None
+
+    def _notice_drop(self) -> None:
+        if not (self.link_up and not self.device.connected):
+            return
+        self.link_up = False
+        self.link_dropped_at = time.time()
+        log.warning("the panel's Bluetooth link dropped; not guessing what it shows until something new is sent")
+        if self.leds_off:                    # unplugging turns it back on, so "off" can't be assumed
+            self.state["leds_off"] = False
+            cfgmod.save_state(self.state)
 
     async def _ensure_connected(self) -> bool:
         if self.paused:                      # Bluetooth belongs to someone else until resume
@@ -142,6 +164,7 @@ class Service:
     # ------------------------------------------------------------------ main loop
     async def tick(self) -> None:
         now = self.clock()
+        self._notice_drop()
         for a in self.addons:
             try:
                 await a.tick(now)
@@ -210,6 +233,7 @@ class Service:
             await self.draw_pinned(p)
         else:
             await self.show_idle(p)
+        self.link_dropped_at = None              # we drew something: we know what it shows again
 
     async def draw(self, op: str, p: dict) -> None:
         d = self.cfg["display"]
@@ -806,7 +830,7 @@ class Service:
                 self.last_active = self.clock()
 
     async def pause(self) -> None:
-        self.paused = True
+        self.paused, self.link_up = True, False
         await self.device.disconnect()
 
     async def resume(self) -> None:
@@ -847,6 +871,8 @@ class Service:
         """What's on the panel, in words, for `pixowl status`."""
         if self.live_owner:
             return f"{self.live_owner} (live)"
+        if self.link_dropped_at is not None:
+            return None
         sc = self.screen
         if not sc:
             return "-"
@@ -880,7 +906,8 @@ class Service:
             "showing": self._showing(),
             "addon_info": self._addon_info(),
             "pinned": self.cfg.get("pinned") or {"kind": "auto"}, "idle": d.get("idle"),
-            "power": "off" if self.leds_off else "on",
+            "power": "unknown" if self.link_dropped_at is not None else "off" if self.leds_off else "on",
+            "link_dropped_at": self.link_dropped_at,
             "idle_after_min": float(d.get("idle_after_min", 10)),
             "clock_style": d.get("clock_style"),
             "brightness": d.get("_current_brightness", d.get("brightness")),

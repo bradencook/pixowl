@@ -36,7 +36,7 @@ JSON. The Python client is `pixowl.client.Client`.
 ```json
 {
   "connected": true, "paused": false,
-  "screen": "idle",
+  "screen": "idle", "showing": "owl", "power": "on", "link_dropped_at": null,
   "pinned": {"kind": "auto"},
   "idle": "owl", "clock_style": 1,
   "brightness": 20, "brightness_mode": "manual",
@@ -47,6 +47,11 @@ JSON. The Python client is `pixowl.client.Client`.
 ```
 `screen` is one of `attention`, `overlay`, `pinned`, `layer`, `idle`, or `null` before the
 first draw.
+
+`link_dropped_at` (Unix time) is set when the Bluetooth link dropped on its own (panel unplugged,
+out of range, host asleep). The panel can't report what it did meanwhile, so until pixowl draws
+something new, `showing` is `null` and `power` is `"unknown"`. pixowl doesn't reconnect just to
+re-send what it last sent: it reconnects for the next command or screen change, and sends only that.
 
 ### `POST /v1/overlay`: a short moment, then back
 

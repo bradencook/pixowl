@@ -278,3 +278,18 @@ def test_web_prints_a_link_with_the_key_on_a_network(tmp_home, capsys, monkeypat
     assert cli.main(["web"]) == 0
     out = capsys.readouterr().out
     assert "http://shop-pi.local:7695/#key=tok3n" in out and "http://192.168.1.20:7695/#key=tok3n" in out
+
+
+def test_status_after_a_drop_says_what_pixowl_does_not_know(capsys):
+    import time
+    at = time.mktime((2026, 12, 8, 8, 12, 0, 0, 0, -1))
+    cli._print_status({"connected": False, "showing": None, "power": "unknown", "link_dropped_at": at,
+                       "pinned": {"kind": "auto"}, "idle": "owl", "brightness": 26})
+    out = capsys.readouterr().out
+    assert "dropped at 08:12" in out and "unknown" in out
+    assert "LEDs off" not in out
+    # reconnected but nothing drawn yet: still unknown
+    cli._print_status({"connected": True, "showing": None, "power": "unknown", "link_dropped_at": at,
+                       "pinned": {"kind": "auto"}, "idle": "owl", "brightness": 26})
+    out = capsys.readouterr().out
+    assert "dropped at 08:12" in out and "showing    unknown" in out

@@ -45,11 +45,21 @@ class BleDevice:
 
     @property
     def connected(self) -> bool:
-        return self.client is not None
+        # The link can drop on its own (host asleep, panel out of range). pypixelcolor's session
+        # hears that from bleak; holding a client object alone doesn't mean the link is up.
+        if self.client is None:
+            return False
+        session = getattr(self.client, "_session", None)
+        return bool(getattr(session, "is_connected", True))
 
     async def connect(self) -> None:
-        if self.client:
+        if self.connected:
             return
+        if self.client is not None:          # a link that dropped: let go of it first
+            await self.disconnect()
+        self.client = await self._open()
+
+    async def _open(self):
         from pypixelcolor import AsyncClient
         client = AsyncClient(self.address)
         try:
@@ -60,7 +70,7 @@ class BleDevice:
             except Exception:
                 pass
             raise DeviceError(f"panel not reachable ({type(e).__name__})") from e
-        self.client = client
+        return client
 
     async def disconnect(self) -> None:
         c, self.client = self.client, None

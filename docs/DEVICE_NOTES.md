@@ -98,6 +98,10 @@ to a built-in face before disconnecting for good.
 
 - Only one app can hold the panel's Bluetooth link. A second process (e.g. an old daemon
   started by another Claude session's hooks) makes every connect fail with no clear error.
+- **Seen 2026-12-08:** the BLE link can drop on its own overnight (Mac asleep). pypixelcolor's
+  session notices (`is_connected` goes false); pixowl used to keep calling itself connected
+  until the next command failed as "panel not reachable". `BleDevice.connected` now follows the
+  session, so the service reconnects by itself.
 - A launchd user agent (`pixowl service install`) can use Bluetooth: verified 2026-12-07,
   service started by `launchctl kickstart` connected to the panel.
 - BLE permission belongs to the app that starts the service (the terminal, or launchd for a login service — see the hardware checklist).

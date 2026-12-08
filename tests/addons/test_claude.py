@@ -240,13 +240,35 @@ def test_a_spare_claude_process_shows_only_once_someone_types_in_it(tmp_home, mo
     assert [s["id"] for s in sessions.Sessions(d).load()] == ["s1"]
 
 
-def test_daemon_hosted_sessions_show(tmp_home, monkeypatch):
+def test_a_daemon_session_shows_only_while_its_window_is_open(tmp_home, tmp_path, monkeypatch):
     # Claude Code can move the conversation you're talking to into a daemon-hosted process
-    # (--bg-pty-host), so that's no sign of a background session.
+    # (--bg-pty-host); the window you typed in then shows it. Close that window and the daemon
+    # keeps the conversation running with nobody looking at it: off the panel.
+    from pixowl_claude import sessions
+    monkeypatch.setattr(sessions, "proc_command",
+                        lambda pid: "/x/claude --bg-pty-host /tmp/s.sock 188 55 -- c" if pid == 2 else "claude")
+    old_tr, new_tr = tmp_path / "old.jsonl", tmp_path / "new.jsonl"
+    old_tr.write_text('{"type":"agent-color","agentColor":"green"}\n'
+                      '{"type":"continued-in","sessionId":"s1","continuedInSessionId":"s2"}\n')
+    new_tr.write_text('{"type":"user"}\n')
+    t = time.time()
+    hook.handle(ev("UserPromptSubmit", sid="s1", transcript_path=str(old_tr)), now=t - 100)
+    hook.handle(ev("UserPromptSubmit", sid="s2", transcript_path=str(new_tr)), now=t - 50)
+    d = paths.state_dir() / "claude" / "sessions"
+    for sid, pid in (("s1", 1), ("s2", 2)):
+        p = d / f"{sid}.json"; s = json.loads(p.read_text()); s["pid"] = pid; p.write_text(json.dumps(s))
+    monkeypatch.setattr(sessions, "pid_alive", lambda pid: True)
+    got = sessions.Sessions(d).load(t)
+    assert [(s["id"], s["color"]) for s in got] == [("s2", "green")]
+    monkeypatch.setattr(sessions, "pid_alive", lambda pid: pid != 1)      # the window closed
+    assert sessions.Sessions(d).load(t) == []
+
+
+def test_a_daemon_session_nobody_opened_stays_off(tmp_home, monkeypatch):
     from pixowl_claude import sessions
     monkeypatch.setattr(sessions, "proc_command", lambda pid: "/x/claude --bg-pty-host /tmp/s.sock 188 55 -- c")
     hook.handle(ev("UserPromptSubmit"), now=time.time())
-    assert [s["id"] for s in sessions.Sessions(_mine()).load()] == ["s1"]
+    assert sessions.Sessions(_mine()).load() == []
 
 
 def test_a_session_continued_in_another_hands_over_its_tile_and_colour(tmp_home, tmp_path):

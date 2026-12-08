@@ -33,9 +33,12 @@ def proc_command(pid) -> str:
 
 def kind_of(command: str) -> str:
     """Claude Code keeps warm spare processes (`--bg-spare`) that fire SessionStart before anyone
-    uses them. (Daemon-hosted `--bg-pty-host` processes are no sign of a background session:
-    the conversation you're talking to can be moved into one.)"""
-    return "spare" if "--bg-spare" in command else "session"
+    uses them. Daemon-hosted (`--bg-pty-host`) sessions run in Claude Code's background daemon:
+    the conversation you're talking to can be moved into one (your window then shows it), and it
+    keeps running there after you close that window."""
+    if "--bg-spare" in command:
+        return "spare"
+    return "daemon" if "--bg-pty-host" in command else "session"
 
 
 def continued_in(transcript) -> str | None:
@@ -178,14 +181,18 @@ class Sessions:
             s["moved_to"] = self._moved_to(s.get("transcript"))
             out.append(s)
         # A conversation that moved to a new session: drop the old copy (it would stay "working"
-        # forever) and let the new one keep its colour and name.
+        # forever) and let the new one keep its colour and name. A daemon session shows only
+        # while the window it moved from is open: that window is how you're talking to it.
         by_id = {s["id"]: s for s in out}
+        watched = set()
         for s in out:
             new = by_id.get(s["moved_to"])
             if new is not None:
+                watched.add(new["id"])
                 new["color"] = new["color"] or s["color"] or s.get("auto_color")
                 new["title"] = new["title"] or s["title"]
-        out = [s for s in out if s["moved_to"] is None]
+        out = [s for s in out if s["moved_to"] is None
+               and (s["kind"] != "daemon" or s["id"] in watched)]
         for s in out:
             s["color"] = s["color"] or s.get("auto_color")
         out.sort(key=lambda s: s.get("started", 0))

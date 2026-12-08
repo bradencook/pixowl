@@ -66,8 +66,7 @@ def _show(unpin: bool, cfg) -> int:
     if not sessions:
         print("no open Claude Code sessions")
     rows = [("NAME", "PROJECT", "STATE", "COLOUR")] + [
-        (s.get("name") or "-", s["project"] + (" (background)" if s.get("kind") == "background" else ""),
-         s["state"] + (f" ({s['tool']})" if s.get("tool") else ""),
+        (s.get("name") or "-", s["project"], s["state"] + (f" ({s['tool']})" if s.get("tool") else ""),
          s.get("color") or "") for s in sessions]
     widths = [max(len(r[i]) for r in rows) for i in range(3)]
     if sessions:

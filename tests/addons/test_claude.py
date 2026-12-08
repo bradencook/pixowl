@@ -240,11 +240,13 @@ def test_a_spare_claude_process_shows_only_once_someone_types_in_it(tmp_home, mo
     assert [s["id"] for s in sessions.Sessions(d).load()] == ["s1"]
 
 
-def test_background_sessions_are_marked(tmp_home, monkeypatch):
+def test_background_sessions_never_show(tmp_home, monkeypatch):
+    # Only sessions you talk to directly belong on the panel, even when a background one needs you.
     from pixowl_claude import sessions
     monkeypatch.setattr(sessions, "proc_command", lambda pid: "/x/claude --bg-pty-host /tmp/s.sock 188 55 -- c")
     hook.handle(ev("UserPromptSubmit"), now=time.time())
-    assert sessions.Sessions(_mine()).load()[0]["kind"] == "background"
+    hook.handle(ev("PermissionRequest"), now=time.time())
+    assert sessions.Sessions(_mine()).load() == []
 
 
 def test_a_hidden_session_comes_back_when_it_does_something_new(tmp_home):

@@ -145,6 +145,8 @@ class Sessions:
             if pid not in self.kinds:
                 self.kinds[pid] = kind_of(proc_command(pid))
             s["kind"] = self.kinds[pid]
+            if s["kind"] == "background":
+                continue                      # only sessions you talk to directly go on the panel
             if s["kind"] == "spare" and not s.get("turn_start"):
                 continue                      # handed out as a session once someone types in it
             if s["id"] in hide_at and s.get("since", 0) <= hide_at[s["id"]] and s.get("state") != "attention":

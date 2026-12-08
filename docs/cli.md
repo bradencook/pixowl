@@ -75,7 +75,7 @@ Attention layers (e.g. a Claude session that needs you) still break through a pi
 |---|---|
 | `pixowl claude` | Show your sessions: starts the service if needed, unpins (back to auto) and lists each session with what the panel shows for it. |
 | `pixowl claude status` | List the sessions without changing the panel. |
-| `pixowl claude hide WHO…` | Take sessions off the panel, by colour or name, until they do something new or need you. Claude Code's warm spare processes never show; background sessions are listed as `(background)`. |
+| `pixowl claude hide WHO…` | Take sessions off the panel, by colour or name, until they do something new or need you. Only sessions you talk to directly show: Claude Code's background sessions never do, and its warm spare processes only once you type in one. |
 | `pixowl claude install` / `uninstall` | Add or remove the Claude Code hooks and the `/pixowl` skill. |
 
 With no add-on screens (no sessions, or the add-on not installed), auto mode goes straight to the idle screen.

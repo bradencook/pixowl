@@ -43,7 +43,6 @@ class BleDevice:
     def __init__(self, address: str, connect_timeout: float = 20):
         self.address, self.connect_timeout = address, connect_timeout
         self.client = None
-        self.level: int | None = None        # last brightness the panel ACKed (for ping)
 
     @property
     def connected(self) -> bool:
@@ -101,21 +100,37 @@ class BleDevice:
             raise DeviceError(f"{name} failed ({type(e).__name__}: {e})") from e
 
     async def ping(self, timeout: float = 3) -> bool:
-        """Does the panel answer right now (not just "the OS hasn't reported a drop")? Re-sends the
-        brightness it already has and waits for the ACK. Not the device-info request: verified
-        2026-12-08, that flashes the Bluetooth logo and sends the panel back to its saved mode.
-        No answer means the link is dead: let it go."""
+        """Does the panel answer right now (not just "the OS hasn't reported a drop")? Reads a
+        readable GATT characteristic, which the Bluetooth chip answers without the panel's
+        firmware acting on it. Never a command: verified 2026-12-08, device info and
+        set_brightness both blink the Bluetooth logo (device info also drops what's live).
+        With nothing readable, trust the OS's view. No answer means the link is dead: let it go."""
         if not self.connected:
             return False
-        if self.level is None:               # nothing quiet to send yet: trust the OS's view
+        bleak = getattr(self.client._session, "_client", None)
+        char = self._readable(bleak)
+        if char is None:
             return True
         try:
-            await asyncio.wait_for(self.client.set_brightness(self.level), timeout)
+            await asyncio.wait_for(bleak.read_gatt_char(char), timeout)
             return True
         except Exception as e:
             log.info("panel didn't answer a link check (%s)", type(e).__name__)
             await self.disconnect()
             return False
+
+    def _readable(self, bleak):
+        for service in getattr(bleak, "services", None) or []:
+            for char in service.characteristics:
+                if "read" in char.properties:
+                    if getattr(self, "_logged_check", None) != char.uuid:
+                        self._logged_check = char.uuid
+                        log.info("link check reads characteristic %s", char.uuid)
+                    return char
+        if getattr(self, "_logged_check", None) != "":
+            self._logged_check = ""
+            log.info("link check: nothing readable on the panel; using the OS's view of the link")
+        return None
 
     async def send_raw(self, cmd: bytes, timeout: float = 12, ack: bool = True) -> None:
         from pypixelcolor.lib.transport.send_plan import single_window_plan
@@ -145,9 +160,7 @@ class BleDevice:
                          speed=int(speed), bg_color=bg)
 
     async def brightness(self, level: int) -> None:
-        level = max(0, min(100, int(level)))
-        await self._call("set_brightness", level)
-        self.level = level
+        await self._call("set_brightness", max(0, min(100, int(level))))
 
     async def power(self, on: bool) -> None:
         await self._call("set_power", bool(on))

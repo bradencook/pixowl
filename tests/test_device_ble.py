@@ -43,10 +43,26 @@ def test_connect_replaces_a_dropped_link():
     assert dev.client is fresh and old.disconnects == 1
 
 
+class _Char:
+    def __init__(self, uuid, props):
+        self.uuid, self.properties = uuid, props
+
+
+class _Bleak:
+    def __init__(self, chars):
+        self.services = [type("S", (), {"characteristics": chars})()]
+        self.reads = []
+
+    async def read_gatt_char(self, char):
+        self.reads.append(char.uuid)
+        return b"x"
+
+
 class _PanelClient(_Client):
-    def __init__(self):
+    def __init__(self, chars):
         super().__init__()
         self.sent = []
+        self._session._client = _Bleak(chars)
         self._session._fetch_device_info = self._info
 
     async def _info(self):
@@ -56,18 +72,16 @@ class _PanelClient(_Client):
         self.sent.append(("set_brightness", level))
 
 
-def test_the_link_check_resends_the_current_brightness_not_device_info():
-    # Verified 2026-12-08: asking for device info mid-connection flashes the Bluetooth logo and
-    # sends the panel back to its saved mode. Re-setting the brightness it already has is quiet.
+def test_the_link_check_only_reads_it_never_sends_a_command():
+    # Verified 2026-12-08: device info AND set_brightness both blink the Bluetooth logo.
     dev = BleDevice("00:00:00:00:00:00")
-    dev.client = _PanelClient()
-    asyncio.run(dev.brightness(26))
+    dev.client = _PanelClient([_Char("fa02", ["write-without-response"]), _Char("2a29", ["read"])])
     assert asyncio.run(dev.ping()) is True
-    assert dev.client.sent == [("set_brightness", 26), ("set_brightness", 26)]
+    assert dev.client.sent == [] and dev.client._session._client.reads == ["2a29"]
 
 
-def test_without_a_known_brightness_the_link_check_sends_nothing():
+def test_with_nothing_readable_the_link_check_trusts_the_os():
     dev = BleDevice("00:00:00:00:00:00")
-    dev.client = _PanelClient()
-    assert asyncio.run(dev.ping()) is True          # nothing quiet to send: trust the OS's view
+    dev.client = _PanelClient([_Char("fa02", ["write"]), _Char("fa03", ["notify"])])
+    assert asyncio.run(dev.ping()) is True
     assert dev.client.sent == []

@@ -47,9 +47,10 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
 - **Verified 2026-12-08: the "get device info" request (`08 00 01 80 …`) is what shows the
   Bluetooth logo**, even on a link that's already up. Afterwards the panel goes back to its saved
   mode (the playlist or built-in clock), dropping whatever was live. pypixelcolor sends it on every
-  connect, which is likely why each reconnect shows the logo. Never send it to check the link;
-  pixowl's check re-sends the current brightness and waits for the ACK (*unverified that it's
-  invisible*).
+  connect, which is likely why each reconnect shows the logo. Never send it to check the link.
+- **Verified 2026-12-08: re-sending `set_brightness` at the same level also blinks the logo**
+  (but keeps what's showing). So a link check must not send commands at all; pixowl's reads a
+  GATT characteristic instead (*unverified that it's invisible, or that one is readable*).
   (A "slots stopped persisting" theory from the same day was wrong and is retracted.)
 - **Verified 2026-12-07: playlists can skip slots.** `playlist [1, 30]` alternated between
   slot 1 and slot 30 and never showed slots 2–7, which held other images. So the gallery can

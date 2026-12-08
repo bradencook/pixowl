@@ -153,8 +153,8 @@ async def test_addon_reports_its_sessions_in_service_status(tmp_home):
     await addons.start_addons(svc)
     await a.tick(time.time())
     info = svc.status()["addon_info"]["claude"]
-    assert info["sessions"] == [{"project": "shop", "name": None, "state": "working", "tool": "Bash",
-                                 "color": info["sessions"][0]["color"]}]
+    assert info["sessions"] == [{"id": "s1", "kind": "window", "project": "shop", "name": None,
+                                 "state": "working", "tool": "Bash", "color": info["sessions"][0]["color"]}]
 
 
 def _cli_status(monkeypatch, status):
@@ -221,3 +221,62 @@ def test_pixowl_claude_shows_session_names(tmp_home, monkeypatch, capsys):
     out = capsys.readouterr().out
     line = next(l for l in out.splitlines() if "LED Display" in l)
     assert "pixowl" in line and "working (Bash)" in line
+
+
+# ---- sessions nobody has open: Claude Code's spare processes, background sessions, hiding
+def _mine(sid="s1"):
+    p = paths.state_dir() / "claude" / "sessions" / f"{sid}.json"
+    s = json.loads(p.read_text()); s["pid"] = os.getpid(); p.write_text(json.dumps(s))
+    return p.parent
+
+
+def test_a_spare_claude_process_shows_only_once_someone_types_in_it(tmp_home, monkeypatch):
+    from pixowl_claude import sessions
+    monkeypatch.setattr(sessions, "proc_command", lambda pid: "claude bg-spare --bg-spare /tmp/x.sock")
+    hook.handle(ev("SessionStart"), now=time.time())
+    d = _mine()
+    assert sessions.Sessions(d).load() == [], "a warm spare isn't a session anyone has open"
+    hook.handle(ev("UserPromptSubmit"), now=time.time())
+    assert [s["id"] for s in sessions.Sessions(d).load()] == ["s1"]
+
+
+def test_background_sessions_are_marked(tmp_home, monkeypatch):
+    from pixowl_claude import sessions
+    monkeypatch.setattr(sessions, "proc_command", lambda pid: "/x/claude --bg-pty-host /tmp/s.sock 188 55 -- c")
+    hook.handle(ev("UserPromptSubmit"), now=time.time())
+    assert sessions.Sessions(_mine()).load()[0]["kind"] == "background"
+
+
+def test_a_hidden_session_comes_back_when_it_does_something_new(tmp_home):
+    from pixowl_claude import sessions
+    t = time.time()
+    hook.handle(ev("UserPromptSubmit"), now=t - 10)
+    hook.handle(ev("Stop"), now=t - 5)
+    d = _mine()
+    sessions.hide(d.parent, "s1", now=t)
+    assert sessions.Sessions(d).load(t + 1) == []
+    hook.handle(ev("UserPromptSubmit"), now=t + 2)
+    assert [s["id"] for s in sessions.Sessions(d).load(t + 3)] == ["s1"]
+
+
+def test_a_hidden_session_that_needs_you_still_shows(tmp_home):
+    from pixowl_claude import sessions
+    t = time.time()
+    hook.handle(ev("PermissionRequest"), now=t - 5)
+    d = _mine()
+    sessions.hide(d.parent, "s1", now=t)
+    assert [s["id"] for s in sessions.Sessions(d).load(t + 1)] == ["s1"]
+
+
+def test_pixowl_claude_hide_by_colour_or_name(tmp_home, monkeypatch, capsys):
+    from pixowl import cli
+    from pixowl_claude import sessions
+    st = {**ST, "addon_info": {"claude": {"sessions": [
+        {"id": "aaa", "project": "shop", "name": None, "state": "idle", "tool": None, "color": "yellow"},
+        {"id": "bbb", "project": "Allmoxy", "name": "navbar", "state": "finished", "tool": None, "color": "pink"}]}}}
+    _cli_status(monkeypatch, st)
+    assert cli.main(["claude", "hide", "yellow"]) == 0
+    assert cli.main(["claude", "hide", "navbar"]) == 0
+    assert set(sessions.hidden(paths.state_dir() / "claude")) == {"aaa", "bbb"}
+    assert cli.main(["claude", "hide", "purple"]) == 1
+    assert "yellow" in capsys.readouterr().err

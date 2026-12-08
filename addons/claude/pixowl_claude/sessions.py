@@ -1,6 +1,7 @@
 """Read the session files the hook writes, and follow `/color` from the transcripts."""
 import json
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -17,6 +18,48 @@ def pid_alive(pid) -> bool:
         return False
     except PermissionError:
         return True
+
+
+def proc_command(pid) -> str:
+    """The process's full command line ("" if unknown)."""
+    if not pid:
+        return ""
+    try:
+        return subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True,
+                              text=True, timeout=2).stdout.strip()
+    except Exception:
+        return ""
+
+
+def kind_of(command: str) -> str:
+    """Claude Code keeps warm spare processes (`--bg-spare`) and runs background sessions under
+    its daemon (`--bg-pty-host`). Both fire the hooks, but neither is a window you have open."""
+    if "--bg-spare" in command:
+        return "spare"
+    if "--bg-pty-host" in command:
+        return "background"
+    return "window"
+
+
+HIDDEN = "hidden.json"
+
+
+def hidden(addon_dir: Path) -> dict:
+    try:
+        return json.loads((Path(addon_dir) / HIDDEN).read_text())
+    except Exception:
+        return {}
+
+
+def hide(addon_dir: Path, sid: str, now: float | None = None) -> None:
+    """Keep a session off the panel until it does something new (or needs you)."""
+    h = hidden(addon_dir)
+    h[sid] = time.time() if now is None else now
+    path = Path(addon_dir) / HIDDEN
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(h))
+    tmp.replace(path)
 
 
 class TranscriptWatcher:
@@ -83,10 +126,12 @@ class Sessions:
         self.colors = TranscriptWatcher()
         self.done_seen: dict = {}
         self.interrupts: dict = {}
+        self.kinds: dict = {}                 # pid -> "window" | "background" | "spare"
 
     def load(self, now: float | None = None) -> list[dict]:
         now = time.time() if now is None else now
         out = []
+        hide_at = hidden(self.dir.parent)
         for p in self.dir.glob("*.json"):
             try:
                 s = json.loads(p.read_text())
@@ -95,6 +140,14 @@ class Sessions:
             if not pid_alive(s.get("pid")) or now - s.get("updated", now) > 12 * 3600:
                 for q in (p, Path(f"{p}.lock")):
                     q.unlink(missing_ok=True)
+                continue
+            pid = s.get("pid")
+            if pid not in self.kinds:
+                self.kinds[pid] = kind_of(proc_command(pid))
+            s["kind"] = self.kinds[pid]
+            if s["kind"] == "spare" and not s.get("turn_start"):
+                continue                      # handed out as a session once someone types in it
+            if s["id"] in hide_at and s.get("since", 0) <= hide_at[s["id"]] and s.get("state") != "attention":
                 continue
             st = s.get("state", "idle")
             if st == "done":

@@ -34,6 +34,7 @@ class Device(Protocol):
     async def brightness(self, level: int) -> None: ...
     async def power(self, on: bool) -> None: ...
     async def set_time(self) -> None: ...
+    async def ping(self) -> bool: ...                                # does the panel answer right now?
     async def live(self, on: bool) -> None: ...                      # per-pixel drawing mode
     async def pixel(self, x: int, y: int, rgb: str) -> None: ...      # only while live
 
@@ -98,6 +99,20 @@ class BleDevice:
             await self.disconnect()
             raise DeviceError(f"{name} failed ({type(e).__name__}: {e})") from e
 
+    async def ping(self, timeout: float = 3) -> bool:
+        """Ask the panel for its device info and wait for the answer: proof the link works now,
+        not just that the OS hasn't reported a drop. (The same request pypixelcolor sends on
+        connect; it also sets the panel's clock.) No answer means the link is dead: let it go."""
+        if not self.connected:
+            return False
+        try:
+            await asyncio.wait_for(self.client._session._fetch_device_info(), timeout)
+            return True
+        except Exception as e:
+            log.info("panel didn't answer a link check (%s)", type(e).__name__)
+            await self.disconnect()
+            return False
+
     async def send_raw(self, cmd: bytes, timeout: float = 12, ack: bool = True) -> None:
         from pypixelcolor.lib.transport.send_plan import single_window_plan
         await self._run(lambda: single_window_plan("raw", cmd, requires_ack=ack), timeout)
@@ -148,6 +163,7 @@ class FakeDevice:
 
     def __init__(self, fail_connect: bool = False):
         self.fail_connect = fail_connect
+        self.ping_fails = False          # tests: the link looks up but the panel doesn't answer
         self.connected = False
         self.calls: list[tuple[str, tuple]] = []
         self.slots: dict[int, bytes] = {}
@@ -198,6 +214,15 @@ class FakeDevice:
 
     async def set_time(self) -> None:
         self._need(); self.calls.append(("set_time", ()))
+
+    async def ping(self) -> bool:
+        if not self.connected:
+            return False
+        self.calls.append(("ping", ()))
+        if self.ping_fails:
+            self.connected = False
+            return False
+        return True
 
     async def live(self, on: bool) -> None:
         self._need(); self.calls.append(("live", (on,))); self.canvas = {}

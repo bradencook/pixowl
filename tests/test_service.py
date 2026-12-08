@@ -695,3 +695,31 @@ async def test_pausing_is_not_a_drop(svc):
     await svc.pause()
     await svc.tick()
     assert svc.status()["link_dropped_at"] is None
+
+
+# ---- `pixowl status` asks the panel whether the link is really up
+async def test_checking_the_link_confirms_a_live_one(svc):
+    await svc.tick()
+    assert await svc.check_link() is True
+    assert "ping" in svc.device.names() and svc.status()["link_checked_at"]
+
+
+async def test_checking_the_link_finds_a_dead_one(svc):
+    await svc.tick()
+    svc.device.ping_fails = True
+    assert await svc.check_link() is False
+    st = svc.status()
+    assert not st["connected"] and st["link_dropped_at"] and st["showing"] is None
+
+
+async def test_checking_the_link_never_connects(svc):
+    # Not connected means there's nothing to check; connecting would flash the Bluetooth logo.
+    assert await svc.check_link() is False
+    assert svc.device.calls == [] and not svc.device.connected
+
+
+async def test_checking_the_link_while_sending_does_not_wait(svc):
+    await svc.tick()
+    async with svc._draw:                  # an upload is in progress: that itself shows the link is up
+        assert await asyncio.wait_for(svc.check_link(), 0.5) is True
+    assert "ping" not in svc.device.names()

@@ -85,6 +85,7 @@ class Service:
         self.link_up = False                     # we hold a link we opened and haven't let go of
         self.has_connected = False               # set up brightness/power once per run, not per reconnect
         self.link_dropped_at: float | None = None   # wall time of the drop; None once we know again
+        self.link_checked_at: float | None = None   # wall time the panel last answered a link check
         self.library_shown: list[str] | None = None   # the library pick the panel has confirmed
         self._library: Library | None = None
 
@@ -112,6 +113,22 @@ class Service:
         except DeviceError:
             pass
         self.last_key = None
+
+    async def check_link(self) -> bool:
+        """For `pixowl status`: does the panel answer right now? Never connects (that would flash
+        the Bluetooth logo); a link that doesn't answer is treated as dropped."""
+        self._notice_drop()
+        if self.paused or not self.device.connected:
+            return False
+        if self._draw.locked():              # something is being sent: the link is evidently working
+            return True
+        async with self._draw:
+            ok = await self.device.ping()
+        if ok:
+            self.link_checked_at = time.time()
+        else:
+            self._notice_drop()
+        return ok
 
     def _notice_drop(self) -> None:
         if not (self.link_up and not self.device.connected):
@@ -907,7 +924,7 @@ class Service:
             "addon_info": self._addon_info(),
             "pinned": self.cfg.get("pinned") or {"kind": "auto"}, "idle": d.get("idle"),
             "power": "unknown" if self.link_dropped_at is not None else "off" if self.leds_off else "on",
-            "link_dropped_at": self.link_dropped_at,
+            "link_dropped_at": self.link_dropped_at, "link_checked_at": self.link_checked_at,
             "idle_after_min": float(d.get("idle_after_min", 10)),
             "clock_style": d.get("clock_style"),
             "brightness": d.get("_current_brightness", d.get("brightness")),

@@ -8,7 +8,7 @@ running. Colours are hex without `#` (`ff8800`).
 | Command | What it does |
 |---|---|
 | `pixowl setup` | Scan for panels (`LED_BLE_…`), pick one, save it, restart the service, say hello. |
-| `pixowl status [--json]` | Connected or not, what's on screen, pinned mode, idle, brightness, add-ons, warnings. After the Bluetooth link drops on its own, it says when, and that what's on screen is unknown until pixowl sends something new. |
+| `pixowl status [--json]` | Connected or not, what's on screen, pinned mode, idle, brightness, add-ons, warnings. It asks the panel whether the link works right now (without connecting). After the Bluetooth link drops, it says when, and that what's on screen is unknown until pixowl sends something new. |
 
 ## Quick moments (play for `--secs`, then the panel goes back)
 

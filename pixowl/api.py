@@ -146,6 +146,8 @@ def create_app(service: Service, token: str = "") -> web.Application:
 
     @r.get("/v1/status")
     async def status(request):
+        if request.query.get("check"):          # `pixowl status`: ask the panel, don't trust old news
+            await service.check_link()
         return web.json_response(service.status())
 
     @r.post("/v1/overlay")

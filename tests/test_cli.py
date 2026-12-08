@@ -293,3 +293,15 @@ def test_status_after_a_drop_says_what_pixowl_does_not_know(capsys):
                        "pinned": {"kind": "auto"}, "idle": "owl", "brightness": 26})
     out = capsys.readouterr().out
     assert "dropped at 08:12" in out and "showing    unknown" in out
+
+
+def test_status_asks_the_service_to_check_the_link(calls):
+    cli.main(["status"])
+    assert calls[-1][:2] == ("GET", "/v1/status?check=1")
+
+
+def test_status_says_when_the_panel_answered(capsys):
+    import time
+    cli._print_status({"connected": True, "link_checked_at": time.time(), "power": "on",
+                       "pinned": {"kind": "auto"}, "idle": "owl", "brightness": 26})
+    assert "answered just now" in capsys.readouterr().out

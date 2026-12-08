@@ -282,6 +282,8 @@ def _print_status(st: dict) -> None:
                    "was unplugged")
     else:
         panel = (f"{'connected' if st.get('connected') else 'not connected'}"
+                 + (" — the panel answered just now" if st.get("connected") and st.get("link_checked_at")
+                    and time.time() - st["link_checked_at"] < 10 else "")
                  + (" (paused)" if st.get("paused") else "")
                  + (" — LEDs off, `pixowl on` to wake" if st.get("power") == "off" else ""))
         showing = st.get('showing') or st.get('screen') or '-'
@@ -350,7 +352,7 @@ def _dispatch(a, cfg) -> int:
     c = _client(cfg)
     c.ensure_service()
     if cmd == "status":
-        st = c.request("GET", "/v1/status")
+        st = c.request("GET", "/v1/status?check=1")
         print(json.dumps(st, indent=2)) if a.json else _print_status(st)
         return 0
     if cmd in ("say", "emoji", "show", "effect", "clock") and a.secs == 0:

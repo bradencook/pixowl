@@ -229,3 +229,13 @@ async def test_showing_picks_saved_things(aiohttp_client, svc):
     r = await c.put("/v1/showing", json={"items": ["b-owl", "b-fire"]})
     assert r.status == 200 and svc.cfg["pinned"] == {"kind": "library", "items": ["b-owl", "b-fire"]}
     assert (await c.put("/v1/showing", json={"items": ["b-clock", "b-owl"]})).status == 400
+
+
+async def test_status_check_pings_the_panel(aiohttp_client, svc):
+    await svc.tick()
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.get("/v1/status?check=1")
+    assert (await r.json())["link_checked_at"] and "ping" in svc.device.names()
+    svc.device.calls.clear()
+    await c.get("/v1/status")
+    assert "ping" not in svc.device.names()

@@ -55,7 +55,7 @@ class ClaudeAddon:
 
     def info(self) -> dict:
         """What's on the panel for each open session (for `pixowl claude` / `pixowl status`)."""
-        return {"sessions": [{"id": s["id"], "kind": s.get("kind", "window"),
+        return {"sessions": [{"id": s["id"], "kind": s.get("kind", "session"),
                               "project": Path(s.get("cwd") or "?").name or s.get("cwd"),
                               "name": s.get("title"),
                               "state": STATE_WORDS.get(s["view_state"], s["view_state"]),

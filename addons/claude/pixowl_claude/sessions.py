@@ -32,13 +32,24 @@ def proc_command(pid) -> str:
 
 
 def kind_of(command: str) -> str:
-    """Claude Code keeps warm spare processes (`--bg-spare`) and runs background sessions under
-    its daemon (`--bg-pty-host`). Both fire the hooks, but neither is a window you have open."""
-    if "--bg-spare" in command:
-        return "spare"
-    if "--bg-pty-host" in command:
-        return "background"
-    return "window"
+    """Claude Code keeps warm spare processes (`--bg-spare`) that fire SessionStart before anyone
+    uses them. (Daemon-hosted `--bg-pty-host` processes are no sign of a background session:
+    the conversation you're talking to can be moved into one.)"""
+    return "spare" if "--bg-spare" in command else "session"
+
+
+def continued_in(transcript) -> str | None:
+    """Claude Code can move a conversation to a new session; the old transcript then ends with
+    {"type": "continued-in", "continuedInSessionId": X}. Returns X."""
+    try:
+        with open(transcript, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 4096))
+            tail = f.read().decode("utf-8", "ignore").strip().splitlines()
+        rec = json.loads(tail[-1]) if tail else {}
+        return rec.get("continuedInSessionId") if rec.get("type") == "continued-in" else None
+    except Exception:
+        return None
 
 
 HIDDEN = "hidden.json"
@@ -126,7 +137,8 @@ class Sessions:
         self.colors = TranscriptWatcher()
         self.done_seen: dict = {}
         self.interrupts: dict = {}
-        self.kinds: dict = {}                 # pid -> "window" | "background" | "spare"
+        self.kinds: dict = {}                 # pid -> "session" | "spare"
+        self.moved: dict = {}                 # (transcript, size) -> session it continued in
 
     def load(self, now: float | None = None) -> list[dict]:
         now = time.time() if now is None else now
@@ -145,8 +157,6 @@ class Sessions:
             if pid not in self.kinds:
                 self.kinds[pid] = kind_of(proc_command(pid))
             s["kind"] = self.kinds[pid]
-            if s["kind"] == "background":
-                continue                      # only sessions you talk to directly go on the panel
             if s["kind"] == "spare" and not s.get("turn_start"):
                 continue                      # handed out as a session once someone types in it
             if s["id"] in hide_at and s.get("since", 0) <= hide_at[s["id"]] and s.get("state") != "attention":
@@ -163,11 +173,34 @@ class Sessions:
                 if self.interrupts[key][0]:
                     st = "ready"
             s["view_state"] = st
-            s["color"] = self.colors.get(s.get("transcript")) or s.get("auto_color")
+            s["color"] = self.colors.get(s.get("transcript"))              # from /color
             s["title"] = self.colors.title.get(s.get("transcript"))       # from /rename
+            s["moved_to"] = self._moved_to(s.get("transcript"))
             out.append(s)
+        # A conversation that moved to a new session: drop the old copy (it would stay "working"
+        # forever) and let the new one keep its colour and name.
+        by_id = {s["id"]: s for s in out}
+        for s in out:
+            new = by_id.get(s["moved_to"])
+            if new is not None:
+                new["color"] = new["color"] or s["color"] or s.get("auto_color")
+                new["title"] = new["title"] or s["title"]
+        out = [s for s in out if s["moved_to"] is None]
+        for s in out:
+            s["color"] = s["color"] or s.get("auto_color")
         out.sort(key=lambda s: s.get("started", 0))
         return out
+
+    def _moved_to(self, transcript):
+        if not transcript:
+            return None
+        try:
+            key = (transcript, os.path.getsize(transcript))
+        except OSError:
+            return None
+        if key not in self.moved:
+            self.moved[key] = continued_in(transcript)
+        return self.moved[key]
 
 
 def status_key(sessions: list[dict]) -> tuple:

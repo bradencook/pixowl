@@ -153,7 +153,7 @@ async def test_addon_reports_its_sessions_in_service_status(tmp_home):
     await addons.start_addons(svc)
     await a.tick(time.time())
     info = svc.status()["addon_info"]["claude"]
-    assert info["sessions"] == [{"id": "s1", "kind": "window", "project": "shop", "name": None,
+    assert info["sessions"] == [{"id": "s1", "kind": "session", "project": "shop", "name": None,
                                  "state": "working", "tool": "Bash", "color": info["sessions"][0]["color"]}]
 
 
@@ -240,13 +240,29 @@ def test_a_spare_claude_process_shows_only_once_someone_types_in_it(tmp_home, mo
     assert [s["id"] for s in sessions.Sessions(d).load()] == ["s1"]
 
 
-def test_background_sessions_never_show(tmp_home, monkeypatch):
-    # Only sessions you talk to directly belong on the panel, even when a background one needs you.
+def test_daemon_hosted_sessions_show(tmp_home, monkeypatch):
+    # Claude Code can move the conversation you're talking to into a daemon-hosted process
+    # (--bg-pty-host), so that's no sign of a background session.
     from pixowl_claude import sessions
     monkeypatch.setattr(sessions, "proc_command", lambda pid: "/x/claude --bg-pty-host /tmp/s.sock 188 55 -- c")
     hook.handle(ev("UserPromptSubmit"), now=time.time())
-    hook.handle(ev("PermissionRequest"), now=time.time())
-    assert sessions.Sessions(_mine()).load() == []
+    assert [s["id"] for s in sessions.Sessions(_mine()).load()] == ["s1"]
+
+
+def test_a_session_continued_in_another_hands_over_its_tile_and_colour(tmp_home, tmp_path):
+    from pixowl_claude import sessions
+    old_tr, new_tr = tmp_path / "old.jsonl", tmp_path / "new.jsonl"
+    old_tr.write_text('{"type":"agent-color","agentColor":"green"}\n{"type":"user"}\n'
+                      '{"type":"continued-in","sessionId":"s1","continuedInSessionId":"s2"}\n')
+    new_tr.write_text('{"type":"user"}\n')
+    t = time.time()
+    hook.handle(ev("UserPromptSubmit", sid="s1", transcript_path=str(old_tr)), now=t - 100)
+    hook.handle(ev("UserPromptSubmit", sid="s2", transcript_path=str(new_tr)), now=t - 50)
+    hook.handle(ev("Stop", sid="s2"), now=t - 40)
+    _mine("s1"); d = _mine("s2")
+    got = sessions.Sessions(d).load(t)
+    assert [s["id"] for s in got] == ["s2"], "the old copy stays 'working' forever otherwise"
+    assert got[0]["color"] == "green"
 
 
 def test_a_hidden_session_comes_back_when_it_does_something_new(tmp_home):

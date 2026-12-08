@@ -41,3 +41,33 @@ def test_connect_replaces_a_dropped_link():
     dev._open = fake_connect
     asyncio.run(dev.connect())
     assert dev.client is fresh and old.disconnects == 1
+
+
+class _PanelClient(_Client):
+    def __init__(self):
+        super().__init__()
+        self.sent = []
+        self._session._fetch_device_info = self._info
+
+    async def _info(self):
+        self.sent.append(("device_info",))
+
+    async def set_brightness(self, level):
+        self.sent.append(("set_brightness", level))
+
+
+def test_the_link_check_resends_the_current_brightness_not_device_info():
+    # Verified 2026-12-08: asking for device info mid-connection flashes the Bluetooth logo and
+    # sends the panel back to its saved mode. Re-setting the brightness it already has is quiet.
+    dev = BleDevice("00:00:00:00:00:00")
+    dev.client = _PanelClient()
+    asyncio.run(dev.brightness(26))
+    assert asyncio.run(dev.ping()) is True
+    assert dev.client.sent == [("set_brightness", 26), ("set_brightness", 26)]
+
+
+def test_without_a_known_brightness_the_link_check_sends_nothing():
+    dev = BleDevice("00:00:00:00:00:00")
+    dev.client = _PanelClient()
+    assert asyncio.run(dev.ping()) is True          # nothing quiet to send: trust the OS's view
+    assert dev.client.sent == []

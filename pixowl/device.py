@@ -43,6 +43,7 @@ class BleDevice:
     def __init__(self, address: str, connect_timeout: float = 20):
         self.address, self.connect_timeout = address, connect_timeout
         self.client = None
+        self.level: int | None = None        # last brightness the panel ACKed (for ping)
 
     @property
     def connected(self) -> bool:
@@ -100,13 +101,16 @@ class BleDevice:
             raise DeviceError(f"{name} failed ({type(e).__name__}: {e})") from e
 
     async def ping(self, timeout: float = 3) -> bool:
-        """Ask the panel for its device info and wait for the answer: proof the link works now,
-        not just that the OS hasn't reported a drop. (The same request pypixelcolor sends on
-        connect; it also sets the panel's clock.) No answer means the link is dead: let it go."""
+        """Does the panel answer right now (not just "the OS hasn't reported a drop")? Re-sends the
+        brightness it already has and waits for the ACK. Not the device-info request: verified
+        2026-12-08, that flashes the Bluetooth logo and sends the panel back to its saved mode.
+        No answer means the link is dead: let it go."""
         if not self.connected:
             return False
+        if self.level is None:               # nothing quiet to send yet: trust the OS's view
+            return True
         try:
-            await asyncio.wait_for(self.client._session._fetch_device_info(), timeout)
+            await asyncio.wait_for(self.client.set_brightness(self.level), timeout)
             return True
         except Exception as e:
             log.info("panel didn't answer a link check (%s)", type(e).__name__)
@@ -141,7 +145,9 @@ class BleDevice:
                          speed=int(speed), bg_color=bg)
 
     async def brightness(self, level: int) -> None:
-        await self._call("set_brightness", max(0, min(100, int(level))))
+        level = max(0, min(100, int(level)))
+        await self._call("set_brightness", level)
+        self.level = level
 
     async def power(self, on: bool) -> None:
         await self._call("set_power", bool(on))

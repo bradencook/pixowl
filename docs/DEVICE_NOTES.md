@@ -44,6 +44,12 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
   on screen. The owner sees the panel show a **Bluetooth logo every time it reconnects**. So
   pixowl should hold one connection rather than connect per command: dropping and reconnecting
   between commands would flash the logo each time.
+- **Verified 2026-12-08: the "get device info" request (`08 00 01 80 …`) is what shows the
+  Bluetooth logo**, even on a link that's already up. Afterwards the panel goes back to its saved
+  mode (the playlist or built-in clock), dropping whatever was live. pypixelcolor sends it on every
+  connect, which is likely why each reconnect shows the logo. Never send it to check the link;
+  pixowl's check re-sends the current brightness and waits for the ACK (*unverified that it's
+  invisible*).
   (A "slots stopped persisting" theory from the same day was wrong and is retracted.)
 - **Verified 2026-12-07: playlists can skip slots.** `playlist [1, 30]` alternated between
   slot 1 and slot 30 and never showed slots 2–7, which held other images. So the gallery can

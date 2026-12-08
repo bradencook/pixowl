@@ -53,8 +53,8 @@ out of range, host asleep). The panel can't report what it did meanwhile, so unt
 something new, `showing` is `null` and `power` is `"unknown"`. pixowl doesn't reconnect just to
 re-send what it last sent: it reconnects for the next command or screen change, and sends only that.
 
-`GET /v1/status?check=1` first asks the panel for its device info and waits up to 3 s for the
-answer (`pixowl status` does this). `link_checked_at` is when it last answered. No answer counts as
+`GET /v1/status?check=1` first re-sends the panel's current brightness and waits up to 3 s for
+its ACK (`pixowl status` does this). `link_checked_at` is when it last answered. No answer counts as
 a dropped link. The check never connects (that would flash the Bluetooth logo), and while
 something is being sent it is skipped, since the link is evidently working.
 

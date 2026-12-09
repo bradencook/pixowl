@@ -320,3 +320,13 @@ def test_pixowl_claude_hide_by_colour_or_name(tmp_home, monkeypatch, capsys):
     assert set(sessions.hidden(paths.state_dir() / "claude")) == {"aaa", "bbb"}
     assert cli.main(["claude", "hide", "purple"]) == 1
     assert "yellow" in capsys.readouterr().err
+
+
+def test_a_tool_call_mid_turn_does_not_redraw_the_panel():
+    # Every new GIF restarts the panel's animation, so the spark jumped on every tool call.
+    from pixowl_claude.sessions import status_key
+    s = {"id": "s1", "cwd": "/x", "color": "red", "view_state": "thinking", "tools": ["Read"]}
+    assert status_key([s]) == status_key([{**s, "tools": ["Read", "Bash"]}])
+    done = {**s, "view_state": "ready", "turn_secs": 12}
+    assert status_key([done]) != status_key([{**done, "tools": ["Read", "Bash"]}]), \
+        "the finished screen shows the turn's tool trail"

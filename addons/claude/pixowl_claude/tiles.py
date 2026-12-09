@@ -238,10 +238,8 @@ def tile_frames(sess: dict, w: int, h: int, full: bool) -> list[Image.Image]:
     for f in range(NF):
         img = Image.new("RGB", (w, h))
         if state == "thinking":
-            if full:
-                sp = spark(w, 28, f, orbit=True)
-                img.paste(sp, (0, 0))
-                tool_trail(img, tools, 30)
+            if full:              # no tool trail here: it would redraw (and jump) every tool call
+                img.paste(spark(w, 28, f, orbit=True), (0, 0))
             else:
                 img.paste(spark(w, h - 1, f), (0, 0))
         elif state == "attention":

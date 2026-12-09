@@ -211,7 +211,9 @@ class Sessions:
 
 
 def status_key(sessions: list[dict]) -> tuple:
+    """What the screen depends on. Each new GIF restarts the panel's animation, so nothing that
+    changes mid-turn (like the tool trail) may be in it while a session is working."""
     full = len(sessions) <= 1
     return tuple((s["id"], s.get("cwd"), s.get("color"), s["view_state"],
-                  tuple(s.get("tools", [])) if full else None,
+                  tuple(s.get("tools", [])) if full and s["view_state"] != "thinking" else None,
                   int(s.get("turn_secs") or 0) if full else None) for s in sessions)

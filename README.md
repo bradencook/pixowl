@@ -61,6 +61,7 @@ Optional extras live in `addons/` and install next to pixowl:
 |---|---|
 | [`claude`](addons/claude) | Shows [Claude Code](https://claude.com/claude-code) sessions on the panel: working, needs you, done, one tile per session. |
 | [`macos_light`](addons/macos_light) | Follows your Mac's ambient light sensor for brightness and learns your preferences. |
+| [`spotify`](addons/spotify) | Shows the album cover of what Spotify is playing on your Mac. Pause and the panel goes back to what it was showing. |
 | [`snake`](addons/snake) | `pixowl snake`: play snake on the panel, steering from your terminal. Uses live drawing. |
 
 ```bash

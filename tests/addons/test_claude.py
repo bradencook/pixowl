@@ -339,3 +339,17 @@ def test_one_session_looks_like_a_big_grid_tile_with_its_colour_bar():
         assert frames[0].tobytes() == tiles.tile_frames(s, 32, 32)[0].tobytes(), state
         bar = {frames[0].getpixel((x, 31)) for x in range(32)}
         assert bar == {tiles.sc(COLOR_RGB["green"], 0.8)}, state
+
+
+def test_a_resumed_session_with_a_color_gets_no_color_hint(tmp_home, tmp_path):
+    # Resuming starts a fresh session file, but the transcript remembers the /color.
+    t = tmp_path / "t.jsonl"
+    t.write_text('{"type":"user"}\n{"type":"agent-color","agentColor":"red"}\n')
+    assert hook.handle(ev("UserPromptSubmit", transcript_path=str(t)), now=100.0) is None
+    assert sess()["auto_color"] == "red"
+
+
+def test_a_new_session_gets_a_color_hint(tmp_home, tmp_path):
+    t = tmp_path / "t.jsonl"
+    t.write_text('{"type":"user"}\n')
+    assert hook.handle(ev("UserPromptSubmit", transcript_path=str(t)), now=100.0) == "cyan"

@@ -64,6 +64,22 @@ def pick_color(sid):
     return (free or PALETTE)[0]
 
 
+def chosen_color(transcript):
+    """The last /color the transcript records (a resumed session keeps it), or None."""
+    color = None
+    try:
+        with open(transcript, "rb") as f:
+            for line in f:
+                if b'"agent-color"' in line:
+                    try:
+                        color = json.loads(line).get("agentColor")
+                    except ValueError:
+                        pass
+    except (OSError, TypeError):
+        return None
+    return color if color in SWATCH else None
+
+
 def handle(ev, now=None):
     """Update the session file for one hook event. Returns a colour hint to show, if any."""
     now = time.time() if now is None else now
@@ -92,7 +108,9 @@ def handle(ev, now=None):
             st["pid"] = find_claude_pid()
         hint = None
         if not st.get("auto_color"):
-            st["auto_color"] = hint = pick_color(sid)
+            st["auto_color"] = chosen_color(st["transcript"])
+            if not st["auto_color"]:
+                st["auto_color"] = hint = pick_color(sid)
         prev = st.get("state")
         new = prev
         if name == "SessionStart":

@@ -10,11 +10,11 @@ Claude add-on already shows every Claude Code session automatically:
 
 | Look | Meaning |
 |---|---|
-| orange spark spinning, orbiting dots | a session is working; bottom row = one pixel per tool call (blue read, yellow edit, lime bash, purple agent, cyan web, pink MCP) |
+| orange spark spinning | a session is working |
 | amber `!` + marching border | a session needs the user — this breaks through anything pinned |
-| green burst → breathing ✓ + turn time | turn finished |
+| green burst → breathing ✓ | turn finished |
 | red ✗ | turn died on an API error |
-| several sessions | screen tiles (2 = halves, 3-4 = quadrants, up to 16); bottom stripe = session colour |
+| bottom stripe | the session's colour; several sessions tile the screen (2 = halves, 3-4 = quadrants, up to 16) |
 | owl turning its head / clock / gallery | nothing happening (`pixowl idle`) |
 
 Each session gets one of the eight `/color` names and a hint "run /color X to match". If the

@@ -67,15 +67,6 @@ def wave(f, period=NF, phase=0.0):
     return 0.5 + 0.5 * math.sin(2 * math.pi * f / period + phase)
 
 
-def fmt_duration(secs: float) -> str:
-    secs = int(secs)
-    if secs < 60:
-        return f"{secs}s"
-    if secs < 3600:
-        return f"{secs // 60}:{secs % 60:02d}"
-    return f"{secs // 3600}h{(secs % 3600) // 60:02d}"
-
-
 # ---------------------------------------------------------------- primitives
 def _glow(big: Image.Image, radius: float) -> Image.Image:
     blur = big.filter(ImageFilter.GaussianBlur(radius)).point(lambda v: int(v * 0.7))
@@ -86,14 +77,14 @@ def _down(big: Image.Image, w, h) -> Image.Image:
     return big.resize((w, h), Image.Resampling.BOX)
 
 
-def spark(w, h, f, base=CLAUDE, hi=CLAUDE_HI, spin=True, orbit=False, energy=1.0, cy=None):
+def spark(w, h, f, base=CLAUDE, hi=CLAUDE_HI, spin=True, energy=1.0, cy=None):
     """Claude-ish 8-ray spark: alternating long/short tapered rays, a glow that chases
-    around the rays, slow rotation, optional orbiting particles."""
+    around the rays, slow rotation."""
     big = Image.new("RGB", (w * SS, h * SS))
     d = ImageDraw.Draw(big)
     cx = w * SS / 2
     cy = (cy if cy is not None else h / 2) * SS
-    r = (min(w, h) / 2 - (4 if orbit else 1)) * SS
+    r = (min(w, h) / 2 - 1) * SS
     rot = (f / NF) * (math.pi / 2) if spin else 0.0   # 90° per loop (4-fold symmetric)
     for i in range(8):
         a = rot + i * math.pi / 4
@@ -116,14 +107,6 @@ def spark(w, h, f, base=CLAUDE, hi=CLAUDE_HI, spin=True, orbit=False, energy=1.0
         d.polygon(pts, fill=col)
     cr = r * 0.16
     d.ellipse((cx - cr, cy - cr, cx + cr, cy + cr), fill=sc(hi, 0.9))
-    if orbit:
-        orad = r + 2.6 * SS
-        for k in range(3):
-            for trail in range(4):
-                a = 2 * math.pi * (f / NF / 3 + k / 3) - trail * 0.13
-                ox, oy = cx + orad * math.cos(-a), cy + orad * math.sin(-a)
-                s = (1.1 - trail * 0.22) * SS * 0.7
-                d.ellipse((ox - s, oy - s, ox + s, oy + s), fill=sc(hi, 1 - trail * 0.25))
     big = _glow(big, SS * 1.2)
     return _down(big, w, h)
 
@@ -218,51 +201,26 @@ def burst(w, h, f, n=NF, seed=7, color=GREEN):
     return _down(_glow(img, SS), w, h)
 
 
-def tool_trail(img: Image.Image, tools, y0, rows=2, dim=1.0):
-    """One pixel per tool call this turn, coloured by tool type: a visual history."""
-    px = img.load()
-    tools = tools[-(W * rows):]
-    for i, name in enumerate(tools):
-        x, y = i % W, y0 + i // W
-        if y < img.height:
-            px[x, y] = sc(tool_color(name), dim)
-
-
 # ---------------------------------------------------------------- tiles
-def tile_frames(sess: dict, w: int, h: int, full: bool) -> list[Image.Image]:
-    """Return NF frames for one session drawn into a w×h tile."""
+def tile_frames(sess: dict, w: int, h: int) -> list[Image.Image]:
+    """Return NF frames for one session drawn into a w×h tile, with the session's colour
+    along the bottom row. One session gets the same tile at 32x32."""
     state = sess.get("view_state", sess.get("state", "idle"))
-    tools = sess.get("tools", [])
     hue = SESSION_COLORS.get(sess.get("color") or "") or project_hue(sess.get("cwd", sess.get("id", "")))
     frames = []
     for f in range(NF):
         img = Image.new("RGB", (w, h))
         if state == "thinking":
-            if full:              # no tool trail here: it would redraw (and jump) every tool call
-                img.paste(spark(w, 28, f, orbit=True), (0, 0))
-            else:
-                img.paste(spark(w, h - 1, f), (0, 0))
+            img.paste(spark(w, h - 1, f), (0, 0))
         elif state == "attention":
             k = 0.45 + 0.55 * wave(f, NF // 2)
-            img.paste(bang(w, h, k) if full else bang_px(w, h, k), (0, 0))
+            img.paste(bang(w, h, k) if min(w, h) >= 20 else bang_px(w, h, k), (0, 0))
             marching_border(img, f, AMBER)
         elif state == "done":
-            # full-screen: burst into a self-drawing check; tile: burst only
-            if full and f >= NF // 2:
-                prog = (f - NF // 2 + 1) / (NF // 2)
-                img.paste(checkmark(w, 22, progress=prog, cy=11), (0, 2))
-            else:
-                img.paste(burst(w, h, f % (NF // 2) if full else f, NF // 2 if full else NF), (0, 0))
+            img.paste(burst(w, h, f, NF), (0, 0))
         elif state == "ready":
             k = 0.55 + 0.45 * wave(f)
-            if full:
-                img.paste(checkmark(w, 22, k=k, cy=11), (0, 2))
-                dur = sess.get("turn_secs")
-                if dur is not None:
-                    txt = fmt_duration(dur)
-                    draw_text3x5(img, (W - text_width3x5(txt)) // 2, 23, txt, sc((200, 200, 210), 0.8))
-                tool_trail(img, tools, 30, dim=0.45)
-            elif min(w, h) >= 9:
+            if min(w, h) >= 9:
                 img.paste(checkmark(w, h, k=k * 0.85), (0, 0))
             else:
                 ImageDraw.Draw(img).rectangle((1, 1, w - 2, h - 2), fill=sc(GREEN, k * 0.6))
@@ -270,12 +228,8 @@ def tile_frames(sess: dict, w: int, h: int, full: bool) -> list[Image.Image]:
             k = 0.5 + 0.5 * wave(f, NF // 2)
             img.paste(xmark(w, h, k=k), (0, 0))
         else:  # idle: dormant spark in the project's colour, breathing
-            img.paste(spark(w, h if not full else 28, f, base=sc(hue, 0.35), hi=sc(hue, 0.6),
-                            spin=False, energy=0.0), (0, 0))
-            if full:
-                k = 0.3 + 0.2 * wave(f)
-                ImageDraw.Draw(img).line((12, 30, 19, 30), fill=sc(hue, k))
-        if not full and h >= 9:  # identity stripe: which project is this tile?
+            img.paste(spark(w, h, f, base=sc(hue, 0.35), hi=sc(hue, 0.6), spin=False, energy=0.0), (0, 0))
+        if h >= 9:  # identity stripe: which session is this?
             ImageDraw.Draw(img).line((0, h - 1, w - 1, h - 1), fill=sc(hue, 0.8))
         frames.append(img)
     return frames
@@ -304,13 +258,13 @@ def compose(sessions: list[dict]) -> list[Image.Image]:
     """Full-screen view for 1 session, tiled grid for many."""
     if len(sessions) <= 1:
         s = sessions[0] if sessions else {"state": "idle", "id": "none"}
-        return tile_frames(s, W, H, full=True)
+        return tile_frames(s, W, H)
     cols, rows = grid_for(len(sessions))
     xs, ys = _splits(W, cols), _splits(H, rows)
     frames = [Image.new("RGB", (W, H)) for _ in range(NF)]
     for idx, sess in enumerate(sessions[: cols * rows]):
         (x, w), (y, h) = xs[idx % cols], ys[idx // cols]
-        for f, tile in enumerate(tile_frames(sess, w, h, full=False)):
+        for f, tile in enumerate(tile_frames(sess, w, h)):
             frames[f].paste(tile, (x, y))
     return frames
 

@@ -132,7 +132,7 @@ def test_install_replaces_hooks_and_skill_from_the_old_glowl_name(tmp_path, tmp_
 @pytest.mark.parametrize("w,h", [(10, 16), (10, 15), (15, 16), (15, 15), (10, 10)])
 def test_attention_tile_bang_is_crisp_and_centred(w, h):
     """The ! in a grid tile: a straight bar and a separate dot, centred, no smudges."""
-    frame = tiles.tile_frames({"state": "attention", "id": "a", "cwd": "/x"}, w, h, full=False)[4]
+    frame = tiles.tile_frames({"state": "attention", "id": "a", "cwd": "/x"}, w, h)[4]
     inner = [(x, y) for y in range(1, h - 1) for x in range(1, w - 1) if sum(frame.getpixel((x, y))) > 40]
     xs = sorted({x for x, _ in inner})
     assert xs and xs[0] + xs[-1] == w - 1, f"not centred: columns {xs}"
@@ -328,5 +328,14 @@ def test_a_tool_call_mid_turn_does_not_redraw_the_panel():
     s = {"id": "s1", "cwd": "/x", "color": "red", "view_state": "thinking", "tools": ["Read"]}
     assert status_key([s]) == status_key([{**s, "tools": ["Read", "Bash"]}])
     done = {**s, "view_state": "ready", "turn_secs": 12}
-    assert status_key([done]) != status_key([{**done, "tools": ["Read", "Bash"]}]), \
-        "the finished screen shows the turn's tool trail"
+    assert status_key([done]) == status_key([{**done, "tools": ["Read", "Bash"], "turn_secs": 90}])
+
+
+def test_one_session_looks_like_a_big_grid_tile_with_its_colour_bar():
+    from pixowl_claude.colors import COLOR_RGB
+    for state in ("thinking", "attention", "done", "ready"):
+        s = {"id": "s1", "cwd": "/x", "color": "green", "view_state": state, "tools": ["Read"]}
+        frames = tiles.compose([s])
+        assert frames[0].tobytes() == tiles.tile_frames(s, 32, 32)[0].tobytes(), state
+        bar = {frames[0].getpixel((x, 31)) for x in range(32)}
+        assert bar == {tiles.sc(COLOR_RGB["green"], 0.8)}, state

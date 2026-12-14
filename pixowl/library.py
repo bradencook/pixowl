@@ -38,11 +38,11 @@ def _name(name, default: str) -> str:
     return (name or default)[:MAX_NAME]
 
 
-def strip_from_file(path, fit: bool = False, knockout: bool = False) -> tuple[bytes, list[int]]:
+def strip_from_file(path, fit: bool = False, knockout: bool = False, grid: bool = False) -> tuple[bytes, list[int]]:
     """Any image/GIF → (PNG strip of 32x32 frames, ms per frame): the same upload the web app
     sends, so the CLI works the same against a pixowl on another machine. Long animations are
     sampled down to MAX_FRAMES, keeping their running time."""
-    frames, durs = load_frames(path, fit, knockout)
+    frames, durs = load_frames(path, fit, knockout, grid)
     step = max(1, -(-len(frames) // MAX_FRAMES))
     frames, durs = frames[::step], [sum(durs[i:i + step]) for i in range(0, len(durs), step)]
     durs = [min(MAX_DELAY_MS, max(MIN_DELAY_MS, int(d))) for d in durs]
@@ -67,6 +67,7 @@ class Library:
         self._lock = threading.Lock()
         self._cache: dict[str, bytes] = {}
         self.clock_face = "custom"          # the clock_style; the panel's own faces (0-8) can't be previewed
+        self.clock_picture = ""             # the saved picture the picture clock shows
         try:
             self._index: list[dict] = json.loads((self.root / "index.json").read_text())
         except (FileNotFoundError, json.JSONDecodeError):
@@ -93,17 +94,31 @@ class Library:
         if not item["builtin"]:
             return self._file(item_id, "gif").read_bytes()
         face = self.clock_face if self.clock_face in clockface.FACES else "custom"
-        key = f"{item_id}:{face}" if item_id == "b-clock" else item_id
+        pic = self.picture_image(self.clock_picture) if face == "picture" and item_id == "b-clock" else None
+        if face == "picture" and pic is None:
+            face = "custom"
+        key = f"{item_id}:{face}:{self.clock_picture if pic else ''}" if item_id == "b-clock" else item_id
         if key not in self._cache:
             if item_id == "b-owl":
                 data = owl.owl_gif()
             elif item_id == "b-clock":
-                data = encode_hold([clockface.FACES[face](time.time())] * 2, [500, 500])
+                data = encode_hold([clockface.FACES[face](time.time(), pic)] * 2, [500, 500])
             else:
                 frames, ms = effects.effect_frames(item_id[2:])
                 data = gif_bytes(frames, ms, colors=96)
             self._cache[key] = data
         return self._cache[key]
+
+    def picture_image(self, item_id: str) -> Image.Image | None:
+        """The first frame of a saved picture, or None if there's no such picture."""
+        try:
+            item = self.get(item_id) if item_id else None
+        except (KeyError, ValueError):
+            return None
+        if not item or item["builtin"] or item.get("kind") != "picture":
+            return None
+        with Image.open(self._file(item_id, "gif")) as im:
+            return im.convert("RGB")
 
     def panel_file(self, item_id: str) -> Path | None:
         """The GIF to put in a panel slot; None for the owl (it has its own slot) and the clock

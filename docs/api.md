@@ -88,7 +88,7 @@ face (`display.clock_style`), so the pin itself is stored as `{"kind": "clock"}`
 `{"kind": "owl" | "clock", "after_min": 10}`. Either key may be left out; `after_min` is 0-1440.
 
 ### `PUT /v1/clock-style`
-`{"style": 0-8 | "custom" | "pup"}`
+`{"style": 0-8 | "custom" | "picture"}`; with `"picture": "<saved picture id>"` on a clock mode, it sets the picture clock's picture
 
 ### `PUT /v1/brightness`
 `{"level": 0-100}` and/or `{"mode": "auto" | "manual"}`

@@ -210,9 +210,11 @@ def build_parser() -> argparse.ArgumentParser:
              "Show a clock. The panel keeps time itself; pixowl sets it on every connect.\n"
              "--style picks the face, and that face is used for every clock from then on\n"
              "(unless you add --for, which just tries it).",
-             "  pixowl clock\n  pixowl clock --style 8\n  pixowl clock --style 3 --for 10      try a face")
-    p.add_argument("--style", type=_style, metavar="0-8|custom|pup",
-                   help="clock face: 0-8 are the panel's built-in faces; custom and pup are pixowl's own")
+             "  pixowl clock\n  pixowl clock --style 8\n  pixowl clock --style 3 --for 10      try a face\n"
+             "  pixowl clock --picture dog            the time beside a saved picture, on a light background")
+    p.add_argument("--style", type=_style, metavar="0-8|custom|picture",
+                   help="clock face: 0-8 are the panel's built-in faces; custom and picture are pixowl's own")
+    p.add_argument("--picture", metavar="NAME", help="use the picture clock with this saved picture")
     p.add_argument("--for", dest="secs", type=float, metavar="SECS", help=FOR)
 
     _cmd(sub, "auto", "back to normal: add-on screens, then the fallback",
@@ -228,6 +230,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--name", help="the name to save it under (one file only; default: the file name)")
     p.add_argument("--fit", action="store_true", help="letterbox the whole picture instead of cropping")
     p.add_argument("--knockout", action="store_true", help="turn a solid background colour black")
+    p.add_argument("--grid", action="store_true",
+                   help="pixel art drawn on grid paper: read one pixel per square, at its true size")
     _cmd(sub, "list", "everything saved, and the built-ins",
          "List what you can show: saved pictures and messages (newest first), then the built-ins.\n"
          "What's on the panel now is marked with ▶.", "  pixowl list")
@@ -421,6 +425,10 @@ def _say_emoji_clock(a, c: Client) -> int:
         body = {"op": "clock"}
         if a.style is not None:
             body["style"] = a.style
+        if a.picture:
+            if a.secs:
+                raise ValueError("--picture sets the clock for good; leave out --for")
+            body.update(style="picture", picture=_resolve(_library(c)["items"], a.picture)["id"])
     if a.secs:
         c.request("POST", "/v1/overlay", {**body, "secs": a.secs})
         print("ok")
@@ -455,9 +463,9 @@ def _resolve(items: list[dict], name: str) -> dict:
     return found[0]                              # same name saved twice: the newest
 
 
-def _upload(c: Client, path: Path, name: str | None, fit: bool, knockout: bool) -> dict:
+def _upload(c: Client, path: Path, name: str | None, fit: bool, knockout: bool, grid: bool = False) -> dict:
     from pixowl.library import strip_from_file
-    png, delays = strip_from_file(path, fit=fit, knockout=knockout)
+    png, delays = strip_from_file(path, fit=fit, knockout=knockout, grid=grid)
     return c.request("POST", "/v1/library/pictures", timeout=120,
                      body={"name": name or path.stem, "strip_png_b64": base64.b64encode(png).decode(),
                            "delays": delays})["item"]
@@ -475,7 +483,7 @@ def _add(a, c: Client) -> int:
     if a.name and len(files) > 1:
         raise ValueError("--name works with one file at a time")
     for f in files:
-        print(f"saved {_upload(c, f, a.name, a.fit, a.knockout)['name']}")
+        print(f"saved {_upload(c, f, a.name, a.fit, a.knockout, a.grid)['name']}")
     return 0
 
 

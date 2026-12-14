@@ -147,8 +147,6 @@ def test_for_shows_it_briefly(calls):
     cli.main(["say", "hi", "--for", "4"])
     m, path, body = calls[-1]
     assert (m, path, body["op"], body["secs"]) == ("POST", "/v1/overlay", "say", 4.0)
-    cli.main(["clock", "--style", "pup"])
-    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "clock", "style": "pup"})
     cli.main(["clock", "--style", "3", "--for", "10"])
     assert calls[-1] == ("POST", "/v1/overlay", {"op": "clock", "style": 3, "secs": 10.0})
 
@@ -327,3 +325,18 @@ def test_connect_without_a_key_says_where_to_get_the_link(tmp_home, monkeypatch,
     err = capsys.readouterr().err
     assert "needs its key" in err and "pixowl web" in err
     assert cli._remote() == {}
+
+
+def test_clock_picture_names_a_saved_picture(lib):
+    assert cli.main(["clock", "--picture", "cat"]) == 0
+    assert ("PUT", "/v1/mode", {"kind": "clock", "style": "picture", "picture": "c1"}) in lib["log"]
+
+
+def test_add_grid_reads_grid_paper_art(lib, tmp_path, monkeypatch):
+    from pixowl import library
+    seen = {}
+    monkeypatch.setattr(library, "strip_from_file", lambda p, **kw: (seen.update(kw), (b"png", [1000]))[1])
+    f = tmp_path / "art.png"
+    f.write_bytes(b"x")
+    cli.main(["add", str(f), "--grid"])
+    assert seen.get("grid") is True

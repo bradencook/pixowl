@@ -284,8 +284,11 @@ class Service:
     async def custom_clock(self) -> None:
         face = str(self.cfg["display"]["clock_style"])
         face = face if face in clockface.FACES else "custom"
-        await self.device.send_gif(await asyncio.to_thread(clockface.clock_gif, self.clock() + 2.0, face=face),
-                                   timeout=30)
+        pic = self.library.picture_image(self.cfg["display"].get("clock_picture", "")) if face == "picture" else None
+        if face == "picture" and pic is None:
+            face = "custom"
+        await self.device.send_gif(await asyncio.to_thread(clockface.clock_gif, self.clock() + 2.0, face=face,
+                                                           picture=pic), timeout=30)
 
     async def builtin_clock(self) -> None:
         d = self.cfg["display"]
@@ -326,6 +329,7 @@ class Service:
         if self._library is None:
             self._library = Library(paths.state_dir() / "library")
             self._library.clock_face = str(self.cfg["display"].get("clock_style", "custom"))
+            self._library.clock_picture = str(self.cfg["display"].get("clock_picture", ""))
         return self._library
 
     def _check_pick(self, ids) -> list[str]:
@@ -570,6 +574,11 @@ class Service:
         kind = mode.get("kind", "auto")
         if kind not in MODE_KINDS:
             raise ValueError(f"mode must be one of {', '.join(MODE_KINDS)}")
+        if kind == "clock" and "picture" in mode:   # the picture clock's picture
+            pid = str(mode.pop("picture"))
+            if self.library.picture_image(pid) is None:
+                raise ValueError("the picture clock needs one of your saved pictures")
+            self.cfg["display"]["clock_picture"] = self.library.clock_picture = pid
         if kind == "clock" and "style" in mode:     # the face you pin becomes the face everywhere
             self.set_clock_style(mode.pop("style"))
         if kind == "effect" and mode.get("name") not in effects.EFFECTS:
@@ -622,6 +631,8 @@ class Service:
                 style = -1
             if not 0 <= style <= 8:
                 raise ValueError(f"clock style must be 0-8 or one of {', '.join(clockface.FACES)}")
+        if style == "picture" and self.library.picture_image(self.cfg["display"].get("clock_picture", "")) is None:
+            raise ValueError("pick the picture clock's picture first (pixowl clock --picture NAME)")
         self.cfg["display"]["clock_style"] = style
         if self._library is not None:
             self._library.clock_face = str(style)

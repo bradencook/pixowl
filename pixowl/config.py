@@ -18,6 +18,7 @@ DEFAULTS: dict = {
         "idle": "owl",
         "idle_after_min": 10,
         "clock_style": 1,
+        "clock_picture": "",
         "clock_show_date": True,
         "clock_24h": False,
     },

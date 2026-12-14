@@ -14,7 +14,7 @@ WARM = (217, 119, 87)
 WARM_NIGHT = (150, 82, 60)
 
 
-def clock_frame(t: float) -> Image.Image:
+def clock_frame(t: float, picture: Image.Image | None = None) -> Image.Image:
     lt = time.localtime(t)
     img = Image.new("RGB", (W, H))
     hm = f"{lt.tm_hour % 12 or 12}:{lt.tm_min:02d}"
@@ -32,65 +32,63 @@ def clock_frame(t: float) -> Image.Image:
     return img
 
 
-# A sitting puppy, drawn for pixowl: floppy brown ears, cream muzzle, blue collar with a gold tag.
-PUP = """
-...D.......D...
-..DDTTTTTTTDD..
-.DDTTTTTTTTTDD.
-.DDTTTTTTTTTDD.
-.DDTTKTTTKTTDD.
-.DDTTKTTTKTTDD.
-.DDTTTWWWTTTDD.
-.DDTTWWKWWTTDD.
-..DTTWWWWWTTD..
-...TTTWPWTTT...
-....TTTTTTT....
-....CCCGCCC....
-...TTTTTTTTT...
-..TTTTWWWTTTT..
-..TTTWWWWWTTT..
-.TTTTWWWWWTTTT.
-.TTTTTWWWTTTTT.
-.TTT.TT.TT.TTT.
-.TTT.TT.TT.TTT.
-WWWW.WW.WW.WWWW
-""".strip().splitlines()
-PUP_COLOURS = {"T": (196, 128, 64), "D": (110, 58, 26), "W": (245, 225, 190), "P": (255, 100, 130),
-               "C": (40, 120, 255), "G": (255, 200, 0)}
+PIC_BG = (232, 222, 196)                         # light, a little warm
+PIC_BG_NIGHT = (96, 90, 78)
+PIC_INK = (0, 0, 0)                             # unlit LEDs: reads as dark on the light background
+PIC_BOX = (0, 7, 18, 32)                        # where the picture goes: left side, under the date
 
 
-def pup_frame(t: float) -> Image.Image:
-    """The puppy bottom left; hours over minutes on the right; weekday top left, day of month bottom right."""
+def _place_picture(img: Image.Image, pic: Image.Image, night: bool) -> None:
+    """Crop the picture to what's drawn (its corner colour is its background) and put it bottom-centre
+    in PIC_BOX, pixel for pixel when it fits. Its background and white areas take the face's background."""
+    pic = pic.convert("RGB")
+    corners = [pic.getpixel(c) for c in ((0, 0), (pic.width - 1, 0), (0, pic.height - 1), (pic.width - 1, pic.height - 1))]
+    bg = max(set(corners), key=corners.count)
+    differs = lambda c: sum(abs(x - y) for x, y in zip(c, bg)) > 60
+    pts = [(x, y) for y in range(pic.height) for x in range(pic.width) if differs(pic.getpixel((x, y)))]
+    if not pts:
+        return
+    pic = pic.crop((min(x for x, _ in pts), min(y for _, y in pts), max(x for x, _ in pts) + 1, max(y for _, y in pts) + 1))
+    bw, bh = PIC_BOX[2] - PIC_BOX[0], PIC_BOX[3] - PIC_BOX[1]
+    if pic.width > bw or pic.height > bh:
+        k = min(bw / pic.width, bh / pic.height)
+        pic = pic.resize((max(1, round(pic.width * k)), max(1, round(pic.height * k))), Image.Resampling.LANCZOS)
+    ox, oy = PIC_BOX[0] + (bw - pic.width) // 2, PIC_BOX[3] - pic.height
+    for y in range(pic.height):
+        for x in range(pic.width):
+            c = pic.getpixel((x, y))
+            if not differs(c) or min(c) > 200:
+                continue
+            img.putpixel((ox + x, oy + y), tuple(v // 2 for v in c) if night else c)
+
+
+def picture_frame(t: float, picture: Image.Image | None = None) -> Image.Image:
+    """A light face: "MON 14" across the top, a saved picture on the left, hours over minutes on the right."""
     lt = time.localtime(t)
-    img = Image.new("RGB", (W, H))
-    dim = not 7 <= lt.tm_hour < 19
-    top = H - len(PUP)
-    for y, row in enumerate(PUP):
-        for x, ch in enumerate(row):
-            if ch in PUP_COLOURS:
-                c = PUP_COLOURS[ch]
-                img.putpixel((x, top + y), tuple(v * 2 // 3 for v in c) if dim else c)
-    digits, grey = ((170, 120, 30), (80, 80, 80)) if dim else ((255, 200, 60), (150, 150, 150))
+    night = not 7 <= lt.tm_hour < 19
+    img = Image.new("RGB", (W, H), PIC_BG_NIGHT if night else PIC_BG)
+    date = f"{time.strftime('%a', lt).upper()} {lt.tm_mday}"
+    draw_text3x5(img, (W - text_width3x5(date)) // 2 + 1, 1, date, PIC_INK)
+    if picture is not None:
+        _place_picture(img, picture, night)
     hh, mm = str(lt.tm_hour % 12 or 12), f"{lt.tm_min:02d}"
-    draw_big(img, W - big_width(hh), 1, hh, digits)
-    draw_big(img, W - big_width(mm), 13, mm, digits)
-    draw_text3x5(img, 1, 2, time.strftime("%a", lt).upper(), grey)
-    dd = str(lt.tm_mday)
-    draw_text3x5(img, W - text_width3x5(dd), 26, dd, grey)
+    draw_big(img, W - big_width(hh), 9, hh, PIC_INK)
+    draw_big(img, W - big_width(mm), 21, mm, PIC_INK)
     return img
 
 
-FACES = {"custom": clock_frame, "pup": pup_frame}
+FACES = {"custom": clock_frame, "picture": picture_frame}
 
 
-def clock_gif(start: float, minutes=CLOCK_SPAN_MIN, step=CLOCK_STEP, face: str = "custom") -> bytes:
+def clock_gif(start: float, minutes=CLOCK_SPAN_MIN, step=CLOCK_STEP, face: str = "custom",
+              picture: Image.Image | None = None) -> bytes:
     """Reads correctly if it starts playing at `start`: the first frame runs to the next
     step boundary so later frames line up. Identical neighbours merged, durations kept exact."""
     frames, durs = [], []
     t, end = start, start + minutes * 60
     while t < end:
         nxt = min((int(t) // step + 1) * step, end)
-        frames.append(FACES[face](t))
+        frames.append(FACES[face](t, picture))
         durs.append(max(20, int(round((nxt - t) * 100)) * 10))
         t = nxt
     out_f, out_d = [frames[0]], [durs[0]]

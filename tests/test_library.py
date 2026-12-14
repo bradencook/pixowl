@@ -145,5 +145,8 @@ def test_strip_from_file_samples_long_animations_down_to_the_frame_cap(tmp_path)
 def test_clock_preview_follows_the_chosen_face(tmp_path):
     lib = Library(tmp_path)
     plain = lib.preview("b-clock")
-    lib.clock_face = "pup"
+    b = io.BytesIO(); Image.new("RGB", (32, 32), (255, 255, 255)).save(b, "PNG")
+    import base64
+    item = lib.add_picture("dog", b.getvalue(), [1000])
+    lib.clock_face, lib.clock_picture = "picture", item["id"]
     assert lib.preview("b-clock") != plain

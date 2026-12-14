@@ -80,9 +80,68 @@ def encode_hold(frames, durs, colors=96) -> bytes:
     return b.getvalue()
 
 
-def load_frames(path, fit=False, knockout=False):
-    """Any image/GIF → (32x32 RGB frames, durations ms). Transparent areas become black."""
+def _grid_lines(dark: list[float]) -> list[float]:
+    """Centres of runs where a row/column is mostly dark (a grid line)."""
+    runs: list[list[int]] = []
+    for i, d in enumerate(dark):
+        if d > 0.9:                  # a grid line crosses the whole picture; dark art never does
+            if runs and i - runs[-1][-1] <= 1:
+                runs[-1].append(i)
+            else:
+                runs.append([i])
+    return [sum(r) / len(r) for r in runs]
+
+
+def _grid_cells(img: Image.Image) -> tuple[Image.Image, tuple]:
+    """Grid-paper pixel art (squares separated by dark lines) → one pixel per square, and the
+    most common square colour (its background)."""
+    rgb = img.convert("RGB")
+    lum = rgb.convert("L")
+    w, h = rgb.size
+    px = lum.load()
+    cols = _grid_lines([sum(px[x, y] < 80 for y in range(0, h, 2)) / len(range(0, h, 2)) for x in range(w)])
+    rows = _grid_lines([sum(px[x, y] < 80 for x in range(0, w, 2)) / len(range(0, w, 2)) for y in range(h)])
+    if len(cols) < 3 or len(rows) < 3:
+        raise ValueError("no grid found in that picture (--grid is for pixel art drawn on grid paper)")
+    out = Image.new("RGB", (len(cols) - 1, len(rows) - 1))
+    counts: dict[tuple, int] = {}
+    for j, (y0, y1) in enumerate(zip(rows, rows[1:])):
+        for i, (x0, x1) in enumerate(zip(cols, cols[1:])):
+            cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, max(1, (x1 - x0) / 4), max(1, (y1 - y0) / 4)
+            region = rgb.crop((int(cx - rx), int(cy - ry), int(cx + rx) + 1, int(cy + ry) + 1))
+            data = sorted(region.convert("RGB").tobytes()[k:k + 3] for k in range(0, region.width * region.height * 3, 3))
+            c = tuple(data[len(data) // 2])                                     # median-ish: ignores stray lines
+            out.putpixel((i, j), c)
+            counts[c] = counts.get(c, 0) + 1
+    return out, max(counts, key=counts.get)
+
+
+def _differs(a, b) -> bool:
+    return sum(abs(x - y) for x, y in zip(a, b)) > 60
+
+
+def ungrid(img: Image.Image) -> Image.Image:
+    """Grid-paper pixel art → the art at its true size, cropped to what's drawn."""
+    cells, bg = _grid_cells(img)
+    xs = [(x, y) for y in range(cells.height) for x in range(cells.width) if _differs(cells.getpixel((x, y)), bg)]
+    if not xs:
+        return cells
+    return cells.crop((min(x for x, _ in xs), min(y for _, y in xs), max(x for x, _ in xs) + 1, max(y for _, y in xs) + 1))
+
+
+def load_frames(path, fit=False, knockout=False, grid=False):
+    """Any image/GIF → (32x32 RGB frames, durations ms). Transparent areas become black.
+    grid: the picture is pixel art drawn on grid paper; keep it pixel for pixel, centred on its background."""
     validate_image(path)
+    if grid:
+        with Image.open(path) as im:
+            cells, bg = _grid_cells(im)
+            art = ungrid(im)
+        if art.width > W or art.height > H:
+            return [ImageOps.pad(art, (W, H), Image.Resampling.LANCZOS, color=bg)], [1000]
+        frame = Image.new("RGB", (W, H), bg)
+        frame.paste(art, ((W - art.width) // 2, (H - art.height) // 2))
+        return [frame], [1000]
     frames, durs = [], []
     with Image.open(path) as im:
         for fr in ImageSequence.Iterator(im):

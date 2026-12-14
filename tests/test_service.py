@@ -596,11 +596,23 @@ async def test_the_web_app_sees_the_brightness(svc):
     assert v["brightness"] == 42 and v["brightness_mode"] == "manual"
 
 
-async def test_pup_face_is_drawn_by_pixowl_not_the_panel(svc):
-    svc.set_clock_style("pup")
-    await svc.set_mode({"kind": "clock"})
+
+async def test_picture_clock_uses_a_saved_picture(svc):
+    import base64, io
+    from PIL import Image
+    b = io.BytesIO(); Image.new("RGB", (32, 32), (255, 255, 255)).save(b, "PNG")
+    item = svc.library.add_picture("dog", b.getvalue(), [1000])
+    await svc.set_mode({"kind": "clock", "style": "picture", "picture": item["id"]})
+    assert svc.cfg["display"]["clock_style"] == "picture" and svc.cfg["display"]["clock_picture"] == item["id"]
     assert "send_gif" in svc.device.names() and "clock" not in svc.device.names()
-    assert svc.library.clock_face == "pup"
+    assert svc.library.clock_picture == item["id"]
+
+
+async def test_picture_clock_needs_a_picture(svc):
+    with pytest.raises(ValueError):
+        await svc.set_mode({"kind": "clock", "style": "picture"})
+    with pytest.raises(ValueError):
+        await svc.set_mode({"kind": "clock", "style": "picture", "picture": "b-fire"})
 
 
 def test_unknown_clock_face_is_refused(svc):

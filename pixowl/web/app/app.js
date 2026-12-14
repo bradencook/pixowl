@@ -265,21 +265,37 @@ function ShareCard({ say }) {
   const { link, key } = api.shareLink();
   const [showKey, setShowKey] = useState(false);
   const box = useRef();
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(link); }        // only on https or this computer
-    catch { box.current.select(); document.execCommand("copy"); }
-    say("Link copied.");
+  const copy = () => {
+    if (window.isSecureContext && navigator.clipboard) {      // https or this computer
+      navigator.clipboard.writeText(link).then(() => say("Link copied."), () => copyOld());
+    } else copyOld();
+  };
+  // Plain http (the panel on Wi-Fi): Safari has no clipboard API there, and won't select text in a
+  // read-only box, so copy from a throwaway editable one, selected the way iOS needs.
+  const copyOld = () => {
+    const t = document.createElement("textarea");
+    t.value = link;
+    t.setAttribute("style", "position:fixed;top:0;left:0;opacity:0;font-size:16px");  // 16px: no iOS zoom
+    document.body.appendChild(t);
+    t.focus();
+    t.setSelectionRange(0, link.length);
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch {}
+    t.remove();
+    if (ok) say("Link copied.");
+    else { box.current.focus(); box.current.setSelectionRange(0, link.length); say("Press and hold the link to copy it."); }
   };
   return html`<div class="card bg-base-100 shadow-sm"><div class="card-body gap-3">
     <h2 class="card-title">Share</h2>
     <p class="text-sm text-base-content/70">${key ? "Anyone with this link can change what the panel shows."
       : "Anyone on this Wi-Fi can open this."}</p>
-    <input ref=${box} class="input input-sm w-full font-mono" readonly value=${link} onFocus=${(e) => e.target.select()}
+    <input ref=${box} class="input input-sm w-full font-mono" value=${link} onInput=${(e) => { e.target.value = link; }}
+      onFocus=${(e) => e.target.setSelectionRange(0, link.length)}
       aria-label="Link" />
     <div class="grid grid-cols-2 gap-2">
       <button class="btn btn-sm btn-primary" onClick=${copy}>Copy link</button>
       ${navigator.share ? html`<button class="btn btn-sm" onClick=${() => navigator.share({ title: "pixowl", url: link }).catch(() => {})}>Share…</button>`
-        : html`<a class="btn btn-sm" href=${`sms:?&body=${encodeURIComponent(link)}`}>Text it</a>`}
+        : html`<a class="btn btn-sm" href=${`sms:${/iP(hone|ad|od)|Mac/.test(navigator.userAgent) ? "&" : "?"}body=${encodeURIComponent(link)}`}>Text it</a>`}
     </div>
     ${key && html`<div class="flex items-center justify-between gap-2 text-sm">
       <span>Key: <span class="font-mono">${showKey ? key : "••••••••"}</span></span>

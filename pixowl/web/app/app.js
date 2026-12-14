@@ -139,7 +139,7 @@ function App() {
     </header>
     <main class="mx-auto w-full max-w-6xl p-4 pb-40 lg:grid lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start lg:gap-6 lg:p-6">
       ${desktop && html`<aside class="sticky top-22 space-y-4">
-        <${NowCard} lib=${lib} /><${PanelCard} lib=${lib} act=${act} /></aside>`}
+        <${NowCard} lib=${lib} /><${PanelCard} lib=${lib} act=${act} /><${ShareCard} say=${say} /></aside>`}
       <section class="min-w-0">
         ${error && html`<div role="alert" class="alert alert-warning alert-soft mb-4">${error}</div>`}
         ${desktop && html`<div role="tablist" class="tabs tabs-box mb-4 w-fit">
@@ -256,7 +256,35 @@ function Home({ lib, act, go }) {
       </div>
     </div>
     <${PanelCard} lib=${lib} act=${act} />
+    <${ShareCard} say=${say} />
   </div>`;
+}
+
+// Hand the panel to someone else: the link (with its key) to copy or text, and the key itself.
+function ShareCard({ say }) {
+  const { link, key } = api.shareLink();
+  const [showKey, setShowKey] = useState(false);
+  const box = useRef();
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); }        // only on https or this computer
+    catch { box.current.select(); document.execCommand("copy"); }
+    say("Link copied.");
+  };
+  return html`<div class="card bg-base-100 shadow-sm"><div class="card-body gap-3">
+    <h2 class="card-title">Share</h2>
+    <p class="text-sm text-base-content/70">${key ? "Anyone with this link can change what the panel shows."
+      : "Anyone on this Wi-Fi can open this."}</p>
+    <input ref=${box} class="input input-sm w-full font-mono" readonly value=${link} onFocus=${(e) => e.target.select()}
+      aria-label="Link" />
+    <div class="grid grid-cols-2 gap-2">
+      <button class="btn btn-sm btn-primary" onClick=${copy}>Copy link</button>
+      ${navigator.share ? html`<button class="btn btn-sm" onClick=${() => navigator.share({ title: "pixowl", url: link }).catch(() => {})}>Share…</button>`
+        : html`<a class="btn btn-sm" href=${`sms:?&body=${encodeURIComponent(link)}`}>Text it</a>`}
+    </div>
+    ${key && html`<div class="flex items-center justify-between gap-2 text-sm">
+      <span>Key: <span class="font-mono">${showKey ? key : "••••••••"}</span></span>
+      <button class="btn btn-ghost btn-xs" onClick=${() => setShowKey(!showKey)}>${showKey ? "Hide" : "Show"}</button></div>`}
+  </div></div>`;
 }
 
 // ------------------------------------------------------------------ ② everything saved

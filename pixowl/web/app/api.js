@@ -16,6 +16,12 @@ export function setKey(k) {
   localStorage.setItem(KEY, k.trim());
 }
 
+// The link to hand to someone else: this address with the key in it (opening it stores the key).
+export function shareLink() {
+  const key = localStorage.getItem(KEY) || "";
+  return { key, link: `${location.origin}/${key ? `#key=${encodeURIComponent(key)}` : ""}` };
+}
+
 async function call(method, path, body) {
   const headers = {};
   const key = localStorage.getItem(KEY);

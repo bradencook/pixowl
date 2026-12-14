@@ -50,7 +50,9 @@ export function previewUrl(id, fresh = false) {
     previews.delete(id);
   }
   if (!previews.has(id)) {
-    const p = call("GET", `/v1/library/${encodeURIComponent(id)}/preview`)
+    // the clock's preview changes every minute: ask for this minute's, never a copy the browser kept
+    const q = id === "b-clock" ? `?m=${Math.floor(Date.now() / 60000)}` : "";
+    const p = call("GET", `/v1/library/${encodeURIComponent(id)}/preview${q}`)
       .then((r) => r.blob()).then((b) => URL.createObjectURL(b));
     p.catch(() => previews.delete(id));
     previews.set(id, p);

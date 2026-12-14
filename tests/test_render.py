@@ -150,7 +150,7 @@ def test_picture_clock_puts_the_picture_beside_the_time_on_a_light_background():
     assert a.crop((19, 0, 32, 32)).tobytes() != b.crop((19, 0, 32, 32)).tobytes()
     assert {a.getpixel((x, y)) for x in range(19, 32) for y in range(32)} == {clockface.PIC_BG, (0, 0, 0)}
     rows = [y for y in range(32) if any(a.getpixel((x, y)) == (0, 0, 0) for x in range(19, 32))]
-    assert rows[-1] - rows[0] >= 28                                 # tall digits fill the height
+    assert 22 <= rows[-1] - rows[0] + 1 <= 26                       # two 11-row lines with a gap
     assert clockface.clock_gif(t, minutes=1, face="picture", picture=pic)[:3] == b"GIF"
 
 

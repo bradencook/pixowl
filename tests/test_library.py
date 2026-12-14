@@ -150,3 +150,13 @@ def test_clock_preview_follows_the_chosen_face(tmp_path):
     item = lib.add_picture("dog", b.getvalue(), [1000])
     lib.clock_face, lib.clock_picture = "picture", item["id"]
     assert lib.preview("b-clock") != plain
+
+
+def test_clock_preview_shows_the_current_minute(tmp_path, monkeypatch):
+    from pixowl import library as libmod
+    lib = Library(tmp_path)
+    monkeypatch.setattr(libmod.time, "time", lambda: 1_800_000_000.0)
+    a = lib.preview("b-clock")
+    monkeypatch.setattr(libmod.time, "time", lambda: 1_800_000_060.0)
+    assert lib.preview("b-clock") != a
+    assert len([k for k in lib._cache if k.startswith("b-clock")]) == 1   # old minutes aren't kept

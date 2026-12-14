@@ -202,3 +202,9 @@ async def test_file_paths_and_the_panel_gallery_are_gone_from_the_api(aiohttp_cl
     assert (await c.put("/v1/mode", json={"kind": "gallery"})).status == 400
     assert (await c.put("/v1/mode", json={"kind": "playlist"})).status == 400
     assert (await c.get("/v1/gallery")).status == 404
+
+
+async def test_clock_preview_is_never_cached_by_the_browser(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.get("/v1/library/b-clock/preview")
+    assert r.status == 200 and r.headers["Cache-Control"] == "no-store"

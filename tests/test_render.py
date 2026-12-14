@@ -148,7 +148,9 @@ def test_picture_clock_puts_the_picture_beside_the_time_on_a_light_background():
     assert (0, 0, 0) in [a.getpixel((x, y)) for x in range(18) for y in range(32)]
     assert a.crop((0, 0, 18, 32)).tobytes() == b.crop((0, 0, 18, 32)).tobytes()
     assert a.crop((19, 0, 32, 32)).tobytes() != b.crop((19, 0, 32, 32)).tobytes()
-    assert {a.getpixel((x, y)) for x in range(19, 32) for y in range(32)} == {clockface.PIC_BG, clockface.PIC_TIME}
+    assert {a.getpixel((x, y)) for x in range(19, 32) for y in range(32)} == {clockface.PIC_BG, (0, 0, 0)}
+    rows = [y for y in range(32) if any(a.getpixel((x, y)) == (0, 0, 0) for x in range(19, 32))]
+    assert rows[-1] - rows[0] >= 28                                 # tall digits fill the height
     assert clockface.clock_gif(t, minutes=1, face="picture", picture=pic)[:3] == b"GIF"
 
 
@@ -179,7 +181,7 @@ def test_picture_clock_keeps_white_inside_the_drawing_and_turns_the_outside_sky(
     img = clockface.FACES["picture"](_t.mktime((2026, 12, 14, 10, 48, 0, 0, 0, -1)), pic)
     assert clockface.PIC_BG[2] > clockface.PIC_BG[0]                 # sky blue
     assert img.getpixel((0, 0)) == clockface.PIC_BG
-    ring = [(x, y) for x in range(32) for y in range(32) if img.getpixel((x, y)) == (0, 0, 0)]
+    ring = [(x, y) for x in range(18) for y in range(32) if img.getpixel((x, y)) == (0, 0, 0)]
     cx = (min(x for x, _ in ring) + max(x for x, _ in ring)) // 2
     cy = (min(y for _, y in ring) + max(y for _, y in ring)) // 2
     assert img.getpixel((cx, cy)) == (255, 255, 255)

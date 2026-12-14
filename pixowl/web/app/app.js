@@ -45,10 +45,17 @@ function useDesktop() {
 function Led({ id, src, size = 96 }) {
   const [url, setUrl] = useState(src || null);
   useEffect(() => {
-    let live = true;
+    let live = true, t;
+    const load = (fresh) => api.previewUrl(id, fresh).then((u) => live && setUrl(u)).catch(() => {});
     if (src) setUrl(src);
-    else if (id) api.previewUrl(id).then((u) => live && setUrl(u)).catch(() => {});
-    return () => { live = false; };
+    else if (id) {
+      load(false);
+      if (id === "b-clock") {                                 // the clock shows the time now: refresh each minute
+        const tick = () => { t = setTimeout(() => { load(true); tick(); }, 60500 - Date.now() % 60000); };
+        tick();
+      }
+    }
+    return () => { live = false; clearTimeout(t); };
   }, [id, src]);
   return html`<div class=${"ledbox" + (size ? "" : " w-full")} style=${size ? { width: size, height: size } : {}}>
     ${url && html`<img class="led" src=${url} alt="" />`}</div>`;

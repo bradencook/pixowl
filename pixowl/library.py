@@ -97,7 +97,11 @@ class Library:
         pic = self.picture_image(self.clock_picture) if face == "picture" and item_id == "b-clock" else None
         if face == "picture" and pic is None:
             face = "custom"
-        key = f"{item_id}:{face}:{self.clock_picture if pic else ''}" if item_id == "b-clock" else item_id
+        key = item_id
+        if item_id == "b-clock":                 # this minute's time on the chosen face; older minutes dropped
+            key = f"b-clock:{face}:{self.clock_picture if pic else ''}:{int(time.time() // 60)}"
+            for k in [k for k in self._cache if k.startswith("b-clock:") and k != key]:
+                del self._cache[k]
         if key not in self._cache:
             if item_id == "b-owl":
                 data = owl.owl_gif()

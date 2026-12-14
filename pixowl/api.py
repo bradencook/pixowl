@@ -219,7 +219,8 @@ def create_app(service: Service, token: str = "") -> web.Application:
         except ValueError:
             return _err(404, "no such item")
         data = await asyncio.to_thread(service.library.preview, item_id)
-        cache = "private, max-age=3600" if item["builtin"] else "private, max-age=31536000, immutable"
+        cache = ("no-store" if item_id == "b-clock"                  # it shows the time now
+                 else "private, max-age=3600" if item["builtin"] else "private, max-age=31536000, immutable")
         return web.Response(body=data, content_type="image/gif", headers={"Cache-Control": cache})
 
     @r.post("/v1/library/pictures")

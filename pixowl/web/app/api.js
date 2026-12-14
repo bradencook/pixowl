@@ -43,7 +43,12 @@ export const saveMessage = async (m) => (await (await call("POST", "/v1/library/
 export const savePicture = async (p) => (await (await call("POST", "/v1/library/pictures", p)).json()).item;
 
 const previews = new Map();
-export function previewUrl(id) {
+// fresh: fetch it again (the clock's preview shows the time now)
+export function previewUrl(id, fresh = false) {
+  if (fresh && previews.has(id)) {
+    previews.get(id).then((u) => setTimeout(() => URL.revokeObjectURL(u), 5000)).catch(() => {});
+    previews.delete(id);
+  }
   if (!previews.has(id)) {
     const p = call("GET", `/v1/library/${encodeURIComponent(id)}/preview`)
       .then((r) => r.blob()).then((b) => URL.createObjectURL(b));

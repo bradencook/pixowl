@@ -92,28 +92,36 @@ def picture_frame(t: float, picture: Image.Image | None = None) -> Image.Image:
         _place_picture(img, picture, night)
     hh, mm = str(lt.tm_hour % 12 or 12), f"{lt.tm_min:02d}"
     top = (H - 25) // 2                                             # two 11-row lines, 3 rows apart
-    _draw5x7(img, W - 2 - _width5x7(hh), top + 1, hh, PIC_TIME, rows=TALL11)   # 5 wide leaves a border
-    _draw5x7(img, W - 2 - _width5x7(mm), top + 14, mm, PIC_TIME, rows=TALL11)
+    _draw_digits(img, W - 2 - _width5x7(hh), top + 1, hh, PIC_TIME)
+    _draw_digits(img, W - 2 - _width5x7(mm), top + 14, mm, PIC_TIME)
     return img
+
+
+# The picture clock's digits: 5x11, every stroke one pixel thick, middles on row 5.
+CLOCK_DIGITS = {
+    "0": [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+    "1": ["..#..", ".##..", "#.#..", "..#..", "..#..", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"],
+    "2": [".###.", "#...#", "....#", "....#", "....#", "...#.", "..#..", ".#...", "#....", "#....", "#####"],
+    "3": [".###.", "#...#", "....#", "....#", "....#", "..##.", "....#", "....#", "....#", "#...#", ".###."],
+    "4": ["...#.", "..##.", ".#.#.", ".#.#.", "#..#.", "#..#.", "#####", "...#.", "...#.", "...#.", "...#."],
+    "5": ["#####", "#....", "#....", "#....", "#....", "####.", "....#", "....#", "....#", "#...#", ".###."],
+    "6": [".###.", "#...#", "#....", "#....", "#....", "####.", "#...#", "#...#", "#...#", "#...#", ".###."],
+    "7": ["#####", "....#", "....#", "...#.", "...#.", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
+    "8": [".###.", "#...#", "#...#", "#...#", "#...#", ".###.", "#...#", "#...#", "#...#", "#...#", ".###."],
+    "9": [".###.", "#...#", "#...#", "#...#", "#...#", ".####", "....#", "....#", "....#", "#...#", ".###."],
+}
 
 
 def _width5x7(text: str) -> int:
     return len(text) * 6 - 1
 
 
-TALL11 = (1, 2, 2, 1, 2, 2, 1)       # 5x7 → 5x11: top, middle and bottom strokes stay one row thick
-
-
-def _draw5x7(img: Image.Image, x: int, y: int, text: str, color, rows=(1,) * 7) -> None:
-    """5x7 glyphs; rows says how many pixel rows each glyph row takes (stretches them vertically)."""
-    from pixowl.render.message import FONT5x7
-    starts = [sum(rows[:i]) for i in range(7)]
+def _draw_digits(img: Image.Image, x: int, y: int, text: str, color) -> None:
     for i, ch in enumerate(text):
-        for gy, row in enumerate(FONT5x7.get(ch) or FONT5x7[" "]):
+        for gy, row in enumerate(CLOCK_DIGITS[ch]):
             for gx, bit in enumerate(row):
-                if bit in "1#":
-                    for dy in range(rows[gy]):
-                        img.putpixel((x + i * 6 + gx, y + starts[gy] + dy), color)
+                if bit == "#":
+                    img.putpixel((x + i * 6 + gx, y + gy), color)
 
 
 FACES = {"custom": clock_frame, "picture": picture_frame}

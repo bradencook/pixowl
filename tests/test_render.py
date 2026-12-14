@@ -186,3 +186,14 @@ def test_picture_clock_keeps_white_inside_the_drawing_and_turns_the_outside_sky(
     cx = (min(x for x, _ in ring) + max(x for x, _ in ring)) // 2
     cy = (min(y for _, y in ring) + max(y for _, y in ring)) // 2
     assert img.getpixel((cx, cy)) == (255, 255, 255)
+
+
+def test_clock_digits_have_one_pixel_strokes_and_a_plain_zero():
+    from pixowl.render import clockface
+    assert set(clockface.CLOCK_DIGITS) == set("0123456789")
+    for d, rows in clockface.CLOCK_DIGITS.items():
+        assert len(rows) == 11 and all(len(r) == 5 for r in rows), d
+        lit = {(x, y) for y, r in enumerate(rows) for x, ch in enumerate(r) if ch == "#"}
+        assert not any({(x + 1, y), (x, y + 1), (x + 1, y + 1)} <= lit for x, y in lit), d   # no 2x2 blobs
+    zero = clockface.CLOCK_DIGITS["0"]
+    assert all(r[1:4] == "..." for r in zero[1:-1])                                         # no slash

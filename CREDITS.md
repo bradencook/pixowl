@@ -11,6 +11,13 @@ pixowl stands on the shoulders of people who reverse-engineered these panels fir
   (Apache-2.0): the web app's screens, vendored unchanged as `pixowl/web/app/vendor/preact-htm.js`
   (htm's `preact/standalone` build); their license texts are in `vendor/LICENSES.txt`.
 
+- **[Tailwind CSS](https://tailwindcss.com)** by Tailwind Labs (MIT) and **[daisyUI](https://daisyui.com)**
+  by Pouya Saadeghi (MIT): the web app's styling and components. `pixowl/web/app/style.css` is
+  built from them by `scripts/build-web-css.sh`, which downloads pinned releases (Tailwind's
+  standalone CLI and `daisyui.mjs`); nothing of theirs is checked in except that built file.
+- **[Heroicons](https://heroicons.com)** by Tailwind Labs (MIT): the web app's icons (v2.2.0,
+  24px outline), copied as SVG paths into `pixowl/web/app/app.js`.
+
 ## Protocol references
 
 - **[Almo7aya/openipixelcolor](https://github.com/Almo7aya/openipixelcolor)** (GPL-2.0):

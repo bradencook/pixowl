@@ -1,0 +1,35 @@
+/* Source for style.css: Tailwind CSS + daisyUI. Build with scripts/build-web-css.sh. */
+@import "tailwindcss" source(none);
+@source "./app.js";
+@source "../index.html";
+@source not "./daisyui.mjs";
+@source not "./daisyui-theme.mjs";
+@plugin "./daisyui.mjs" {
+  themes: light --default, dark --prefersdark;
+}
+
+@layer components {
+  /* LED look: any 32x32 image cut into round dots, with the unlit dots faintly visible behind */
+  .ledbox {
+    @apply aspect-square flex-none overflow-hidden rounded-xl p-0;
+    background: #000 radial-gradient(circle, #1b1d22 42%, transparent 48%) 0 0 / 3.125% 3.125%;
+  }
+  .led {
+    @apply block size-full;
+    image-rendering: pixelated;
+    -webkit-mask: radial-gradient(circle, #000 58%, transparent 63%) 0 0 / 3.125% 3.125%;
+    mask: radial-gradient(circle, #000 58%, transparent 63%) 0 0 / 3.125% 3.125%;
+  }
+  .tile-add {
+    @apply flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2
+      border-dashed border-base-300 text-center text-xs text-base-content/60 transition hover:border-primary hover:text-primary;
+  }
+  .swatch {
+    @apply size-9 cursor-pointer rounded-full border-4 border-transparent p-0 ring-1 ring-base-300;
+  }
+  .swatch-on { @apply border-base-100 ring-2 ring-primary; }
+  .swatch-rainbow { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+  .cropper { @apply cursor-grab rounded-md outline-2 outline-base-content; touch-action: none; }
+  /* phones: the pick bar floats just above the dock */
+  .pick-bar.fixed { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+}

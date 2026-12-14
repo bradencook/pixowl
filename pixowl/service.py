@@ -473,7 +473,9 @@ class Service:
                 showing = [f"b-{sc.payload.get('name')}"]
         return {"items": self.library.items(), "showing": showing, "pending": pending, "sending": self.sending,
                 "showing_text": self._showing(), "connected": bool(self.device.connected),
-                "paused": self.paused, "power": "off" if self.leds_off else "on"}
+                "paused": self.paused, "power": "off" if self.leds_off else "on",
+                "brightness": self.cfg["display"].get("_current_brightness", self.cfg["display"].get("brightness")),
+                "brightness_mode": self.cfg["display"].get("brightness_mode", "manual")}
 
     # ------------------------------------------------------------------ commands
     def _check_paused(self) -> None:
@@ -634,7 +636,7 @@ class Service:
             level = int(level)
             if not 0 <= level <= 100:
                 raise ValueError("brightness must be 0-100")
-            d["brightness"] = level
+            d["brightness"] = d["_current_brightness"] = level
             if d.get("brightness_mode") == "auto":
                 for a in self.addons:
                     if hasattr(a, "on_manual_brightness"):

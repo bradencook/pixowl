@@ -7,3 +7,6 @@ config.local.*
 
 # brainstorming mockups and plan scratch (local only)
 .superpowers/
+
+# Tailwind standalone CLI and daisyUI plugin (scripts/build-web-css.sh)
+.tools/

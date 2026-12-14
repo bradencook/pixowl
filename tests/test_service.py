@@ -588,3 +588,9 @@ async def test_a_saved_thing_can_show_for_a_few_seconds(svc):
     assert svc.device.last_gif == svc.library.preview(a)
     with pytest.raises(ValueError):
         await svc.overlay("item", {"id": "nope"}, 5)
+
+
+async def test_the_web_app_sees_the_brightness(svc):
+    await svc.set_brightness(level=42)
+    v = svc.library_view()
+    assert v["brightness"] == 42 and v["brightness_mode"] == "manual"

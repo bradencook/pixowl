@@ -57,3 +57,5 @@ export async function messagePreview(m) {
   const r = await call("POST", "/v1/message-preview", m);
   return { url: URL.createObjectURL(await r.blob()), style: r.headers.get("X-Pixowl-Style") };
 }
+export const setBrightness = (level) => call("PUT", "/v1/brightness", { level });
+export const setPower = (on) => call("PUT", "/v1/power", { on });

@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+import sys
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
@@ -60,8 +61,37 @@ class BleDevice:
             await self.disconnect()
         self.client = await self._open()
 
+    async def _release_stale_bluez_link(self) -> None:
+        """Linux: if BlueZ still holds a link to the panel that nobody here owns (a pixowl that
+        was killed, or crashed, before disconnecting), drop it. The panel takes one connection,
+        so until then every connect times out. Verified on a Pi Zero 2 W, 2026-12-14."""
+        if not sys.platform.startswith("linux"):
+            return
+        try:
+            from dbus_fast import BusType, Message
+            from dbus_fast.aio import MessageBus
+            bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
+        except Exception:
+            return
+        try:
+            reply = await bus.call(Message(destination="org.bluez", path="/", member="GetManagedObjects",
+                                           interface="org.freedesktop.DBus.ObjectManager"))
+            for path, ifaces in (reply.body[0] if reply.body else {}).items():
+                dev = ifaces.get("org.bluez.Device1")
+                if (dev and str(dev["Address"].value).upper() == self.address.upper()
+                        and dev.get("Connected") and dev["Connected"].value):
+                    log.info("BlueZ still held a link to the panel from before; dropping it")
+                    await bus.call(Message(destination="org.bluez", path=path, member="Disconnect",
+                                           interface="org.bluez.Device1"))
+                    await asyncio.sleep(1)
+        except Exception as e:
+            log.info("couldn't check BlueZ for a stale link: %s", e)
+        finally:
+            bus.disconnect()
+
     async def _open(self):
         from pypixelcolor import AsyncClient
+        await self._release_stale_bluez_link()
         client = AsyncClient(self.address)
         try:
             await asyncio.wait_for(client.connect(), self.connect_timeout)

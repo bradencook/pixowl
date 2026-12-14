@@ -58,3 +58,23 @@ def test_busy_service_is_not_reported_as_not_running():
         assert c.reachable() is True          # don't spawn a second service
     finally:
         srv.close()
+
+
+async def test_sigterm_stops_the_service_cleanly_so_it_lets_go_of_the_panel():
+    """systemd/launchd stop the service with SIGTERM. Dying without disconnecting leaves BlueZ
+    holding the panel's only link, and the next start can't connect (seen on a Pi, 2026-12-14)."""
+    import asyncio
+    import os
+    import signal
+
+    class Svc:
+        stopping = False
+    svc = Svc()
+    runner.stop_on_signals(asyncio.get_running_loop(), svc)
+    try:
+        os.kill(os.getpid(), signal.SIGTERM)
+        await asyncio.sleep(0.05)
+        assert svc.stopping is True
+    finally:
+        asyncio.get_running_loop().remove_signal_handler(signal.SIGTERM)
+        asyncio.get_running_loop().remove_signal_handler(signal.SIGINT)

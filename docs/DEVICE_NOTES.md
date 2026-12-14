@@ -118,3 +118,22 @@ to a built-in face before disconnecting for good.
 - Ambient light: `/usr/libexec/corebrightnessdiag status-info` → `AggregatedLux`.
 - Keep-awake while working: `caffeinate -s -w <pid>` (AC only; doesn't stop manual sleep).
 - Claude Code `/color` is readable from the transcript (`agent-color`) but cannot be set by hooks.
+
+## Host-side (Raspberry Pi / Linux) notes
+
+Verified 2026-12-14 on a Pi Zero 2 W, Raspberry Pi OS (Debian 13 trixie), Python 3.13, BlueZ:
+
+- **A fresh Pi OS ships with Bluetooth soft-blocked** (`bluetoothctl show` → `PowerState:
+  off-blocked`; bleak says "No powered Bluetooth adapters found"). `sudo rfkill unblock bluetooth`
+  fixes it, and systemd-rfkill keeps it unblocked across reboots.
+- **A killed pixowl leaves BlueZ holding the panel's only link.** `systemctl --user restart`
+  sends SIGTERM; the service had no handler, died without disconnecting, and `bluetoothctl info`
+  kept saying `Connected: yes` with nobody owning it. Every new connect then timed out (20 s)
+  until `bluetoothctl disconnect`, after which it connected in 1.3 s. Fixed twice over: SIGTERM
+  and SIGINT now stop the service normally (it disconnects on the way out), and `BleDevice`
+  drops such a stale BlueZ link before connecting. After the fix, a restart and a `kill -9`
+  both came back connected on their own within about 35 s.
+- The service uses about 50 MB of RAM. Start at boot (not just at login) needs
+  `sudo loginctl enable-linger <user>` for the systemd user unit; verified by rebooting.
+- The first 8 s scan in `pixowl setup` once found nothing right after Bluetooth was unblocked;
+  the next scan found the panel. (Not seen since.)

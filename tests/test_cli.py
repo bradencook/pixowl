@@ -255,7 +255,8 @@ def test_remove_deletes_saved_things_but_not_builtins(lib, capsys):
 # ---------------------------------------------------------------- driving another pixowl
 def test_parse_link_takes_what_pixowl_web_prints():
     assert cli.parse_link("http://pixowl.local:7695/#key=abc") == ("http://pixowl.local:7695", "abc")
-    assert cli.parse_link("pixowl.local") == ("http://pixowl.local:7695", "")
+    assert cli.parse_link("pixowl.local") == ("http://pixowl.local", "")      # like a browser: no port means 80
+    assert cli.parse_link("http://pixowl.local/#key=abc") == ("http://pixowl.local", "abc")
     assert cli.parse_link("192.168.1.20:8000", "k") == ("http://192.168.1.20:8000", "k")
 
 
@@ -294,6 +295,9 @@ def test_web_on_opens_it_with_a_key_and_restarts_the_service(tmp_home, monkeypat
     api_cfg = cfgmod.load_config()["api"]
     assert api_cfg["host"] == "0.0.0.0" and len(api_cfg["token"]) > 16 and starts
     assert f"http://shop-pi.local:7695/#key={api_cfg['token']}" in capsys.readouterr().out
+    cfgmod.save_config({**cfgmod.load_config(), "api": {**api_cfg, "port": 80}})
+    assert cli.main(["web"]) == 0
+    assert f"http://shop-pi.local/#key={api_cfg['token']}" in capsys.readouterr().out
     assert cli.main(["web", "off"]) == 0
     assert cfgmod.load_config()["api"]["host"] == "127.0.0.1"
     assert "Only this computer" in capsys.readouterr().out

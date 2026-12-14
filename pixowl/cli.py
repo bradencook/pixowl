@@ -65,7 +65,8 @@ def _target(cfg: dict) -> Client:
 
 
 def parse_link(link: str, key: str | None = None) -> tuple[str, str]:
-    """"pixowl.local", "http://pixowl.local:7695/#key=abc" … → ("http://pixowl.local:7695", "abc")."""
+    """"http://pixowl.local:7695/#key=abc" → ("http://pixowl.local:7695", "abc"). Like a browser, no port
+    means the standard one: "pixowl.local" → "http://pixowl.local"."""
     link = link.strip()
     if "://" not in link:
         link = "http://" + link
@@ -74,7 +75,8 @@ def parse_link(link: str, key: str | None = None) -> tuple[str, str]:
         raise ValueError(f"not a pixowl address: {link}")
     frag = dict(p.split("=", 1) for p in u.fragment.split("&") if "=" in p)
     host = f"[{u.hostname}]" if ":" in u.hostname else u.hostname
-    return f"{u.scheme}://{host}:{u.port or DEFAULT_PORT}", key if key is not None else frag.get("key", "")
+    port = f":{u.port}" if u.port else ""
+    return f"{u.scheme}://{host}{port}", key if key is not None else frag.get("key", "")
 
 
 # ---------------------------------------------------------------- small helpers
@@ -633,14 +635,15 @@ def _web(cfg, onoff: str | None) -> int:
         _start_service(cfg)
     api_cfg = cfg["api"]
     host, port, token = str(api_cfg.get("host", "127.0.0.1")), int(api_cfg.get("port", DEFAULT_PORT)), api_cfg.get("token", "")
+    at = "" if port == 80 else f":{port}"
     if host in ("127.0.0.1", "localhost", "::1"):
-        print(f"http://127.0.0.1:{port}/")
+        print(f"http://127.0.0.1{at}/")
         print("Only this computer can open it. pixowl web on opens it to phones on your Wi-Fi.")
         return 0
     key = f"#key={token}" if token else ""
     names = [host] if host not in ("0.0.0.0", "::") else _lan_names()
     for n in names:
-        print(f"http://{n}:{port}/{key}")
+        print(f"http://{n}{at}/{key}")
     print("Anyone with this link can change the panel; the key is remembered by their browser.")
     return 0
 

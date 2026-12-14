@@ -52,7 +52,7 @@ add a photo, GIF or emoji (framed and cleaned up on the phone; only the finished
 sent). pixowl decides what lives in the panel's slots. Made for a small computer like a
 Raspberry Pi behind a shop's panel. `pixowl web on` opens it to phones; the link carries the key.
 
-With the panel on a Pi, `pixowl connect http://pixowl.local:7695/#key=…` on your laptop sends the
+With the panel on a Pi, `pixowl connect http://pixowl.local/#key=…` (the link `pixowl web` prints there) on your laptop sends the
 CLI's display commands there.
 
 ## Add-ons

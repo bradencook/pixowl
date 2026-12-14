@@ -10,7 +10,7 @@ without `#` (`ff8800`).
 |---|---|
 | `pixowl setup` | Scan for panels (`LED_BLE_…`), pick one, save it, restart the service, say hello. Run it on the computer next to the panel. |
 | `pixowl status [--json]` | Connected or not, what's on screen, the fallback screen, brightness, add-ons, warnings. It asks the panel whether the link works right now (without connecting). After the Bluetooth link drops, it says when, and that what's on screen is unknown until pixowl sends something new. |
-| `pixowl connect LINK [--key K]` | Send display commands to pixowl on another computer (say a Raspberry Pi). LINK is what `pixowl web` prints over there (`http://pixowl.local:7695/#key=…`) or just its name. It checks the link answers before saving it. With no LINK, says where commands go; `--local` goes back to this computer. `setup`, `service`, `web on/off` and add-on commands always act on this computer. |
+| `pixowl connect LINK [--key K]` | Send display commands to pixowl on another computer (say a Raspberry Pi). LINK is what `pixowl web` prints over there (`http://pixowl.local/#key=…`). Like a browser, an address with no port means port 80. It checks the link answers before saving it. With no LINK, says where commands go; `--local` goes back to this computer. `setup`, `service`, `web on/off` and add-on commands always act on this computer. |
 | `pixowl web [on\|off]` | Print the web app's link. `on` opens it to phones on your Wi-Fi: it sets `[api] host = "0.0.0.0"`, makes a key if there's none, restarts the service and prints the link with `#key=…` (the browser remembers it). `off`: this computer only. |
 
 ## Showing things

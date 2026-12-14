@@ -137,3 +137,6 @@ Verified 2026-12-14 on a Pi Zero 2 W, Raspberry Pi OS (Debian 13 trixie), Python
   `sudo loginctl enable-linger <user>` for the systemd user unit; verified by rebooting.
 - The first 8 s scan in `pixowl setup` once found nothing right after Bluetooth was unblocked;
   the next scan found the panel. (Not seen since.)
+- **Serving the web app on port 80** (so it's just `http://pixowl.local/`): a user service can't
+  bind ports below 1024 by default. `echo net.ipv4.ip_unprivileged_port_start=80 | sudo tee
+  /etc/sysctl.d/90-pixowl-port80.conf && sudo sysctl --system`, then `port = 80` under `[api]`.

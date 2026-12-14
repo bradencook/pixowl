@@ -35,7 +35,7 @@ def clock_frame(t: float, picture: Image.Image | None = None) -> Image.Image:
 PIC_BG = (232, 222, 196)                         # light, a little warm
 PIC_BG_NIGHT = (96, 90, 78)
 PIC_INK = (0, 0, 0)                             # unlit LEDs: reads as dark on the light background
-PIC_BOX = (0, 7, 18, 32)                        # where the picture goes: left side, under the date
+PIC_BOX = (1, 7, 18, 31)                        # where the picture goes: left side, under the date, 1px border
 
 
 def _place_picture(img: Image.Image, pic: Image.Image, night: bool) -> None:
@@ -72,9 +72,22 @@ def picture_frame(t: float, picture: Image.Image | None = None) -> Image.Image:
     if picture is not None:
         _place_picture(img, picture, night)
     hh, mm = str(lt.tm_hour % 12 or 12), f"{lt.tm_min:02d}"
-    draw_big(img, W - big_width(hh), 9, hh, PIC_INK)
-    draw_big(img, W - big_width(mm), 21, mm, PIC_INK)
+    _draw5x7(img, W - 1 - _width5x7(hh), 10, hh, PIC_INK)          # 5x7 digits leave a border on the right
+    _draw5x7(img, W - 1 - _width5x7(mm), 20, mm, PIC_INK)
     return img
+
+
+def _width5x7(text: str) -> int:
+    return len(text) * 6 - 1
+
+
+def _draw5x7(img: Image.Image, x: int, y: int, text: str, color) -> None:
+    from pixowl.render.message import FONT5x7
+    for i, ch in enumerate(text):
+        for gy, row in enumerate(FONT5x7.get(ch) or FONT5x7[" "]):
+            for gx, bit in enumerate(row):
+                if bit in "1#":
+                    img.putpixel((x + i * 6 + gx, y + gy), color)
 
 
 FACES = {"custom": clock_frame, "picture": picture_frame}

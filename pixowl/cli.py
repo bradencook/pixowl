@@ -327,7 +327,7 @@ def _friendly(e: PixowlError) -> str:
     if e.status == 503:
         return "panel not reachable — is it powered on, nearby, and is the phone app closed?"
     if e.status == 401:
-        return "the other pixowl refused the key — run pixowl connect again with its current link"
+        return "the other pixowl refused the key — run `pixowl web` there and pixowl connect with the link it prints"
     if e.status == 0 and _remote():
         return f"can't reach the pixowl at {_remote()['url']} — is it on? (pixowl connect --local to use this computer)"
     return str(e)
@@ -573,7 +573,14 @@ def _connect(a) -> int:
         print(f"commands go to {r['url']}" if r else "commands go to this computer's pixowl")
         return 0
     url, key = parse_link(a.link, a.key)
-    st = Client(url, key).request("GET", "/v1/status", timeout=8)
+    try:
+        st = Client(url, key).request("GET", "/v1/status", timeout=8)
+    except PixowlError as e:
+        if e.status == 401:
+            what = "refused that key" if key else "needs its key"
+            raise ValueError(f"{url} {what}: run `pixowl web` on that machine and pass the link it prints "
+                             f"(pixowl connect 'http://…/#key=…')") from None
+        raise
     p = _remote_path()
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"url": url, "key": key}))

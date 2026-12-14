@@ -311,3 +311,13 @@ def test_help_lists_names_and_says_how_to_show_briefly(capsys):
         assert verb in out
     for gone in ("mode", "gallery", "unpin", "clock-style", "playlist"):
         assert f"  {gone} " not in out, gone
+
+
+def test_connect_without_a_key_says_where_to_get_the_link(tmp_home, monkeypatch, capsys):
+    def refuse(self, *a, **kw):
+        raise PixowlError("unauthorized", 401)
+    monkeypatch.setattr(Client, "request", refuse)
+    assert cli.main(["connect", "pixowl.local"]) == 1
+    err = capsys.readouterr().err
+    assert "needs its key" in err and "pixowl web" in err
+    assert cli._remote() == {}

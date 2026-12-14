@@ -89,3 +89,14 @@ def test_validate_rejects_huge(tmp_path):
 
 def test_validate_accepts_normal(tmp_path):
     gif.validate_image(_png(tmp_path / "ok.png", size=(64, 64)))
+
+
+def test_clock_faces_include_the_pup_and_it_tells_the_time():
+    import time as _t
+    from pixowl.render import clockface
+    assert set(clockface.FACES) >= {"custom", "pup"}
+    a = clockface.FACES["pup"](_t.mktime((2026, 12, 14, 10, 48, 0, 0, 0, -1)))
+    b = clockface.FACES["pup"](_t.mktime((2026, 12, 14, 10, 49, 0, 0, 0, -1)))
+    assert a.size == (32, 32) and a.tobytes() != b.tobytes()
+    assert a.crop((0, 10, 16, 32)).tobytes() == b.crop((0, 10, 16, 32)).tobytes()   # the pup stays put
+    assert clockface.clock_gif(0, minutes=1, face="pup")[:3] == b"GIF"

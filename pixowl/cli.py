@@ -92,7 +92,8 @@ def _files(arg: str) -> list[Path]:
 
 
 def _style(v: str):
-    return v if v == "custom" else int(v)
+    from pixowl.render.clockface import FACES
+    return v if v in FACES else int(v)
 
 
 def _sleep(secs: float) -> None:
@@ -210,8 +211,8 @@ def build_parser() -> argparse.ArgumentParser:
              "--style picks the face, and that face is used for every clock from then on\n"
              "(unless you add --for, which just tries it).",
              "  pixowl clock\n  pixowl clock --style 8\n  pixowl clock --style 3 --for 10      try a face")
-    p.add_argument("--style", type=_style, metavar="0-8|custom",
-                   help="clock face: 0-8 are the panel's built-in faces, custom is pixowl's own")
+    p.add_argument("--style", type=_style, metavar="0-8|custom|pup",
+                   help="clock face: 0-8 are the panel's built-in faces; custom and pup are pixowl's own")
     p.add_argument("--for", dest="secs", type=float, metavar="SECS", help=FOR)
 
     _cmd(sub, "auto", "back to normal: add-on screens, then the fallback",

@@ -140,3 +140,10 @@ def test_strip_from_file_samples_long_animations_down_to_the_frame_cap(tmp_path)
     assert len(delays) <= MAX_FRAMES
     with Image.open(io.BytesIO(png)) as im:
         assert im.size == (32 * len(delays), 32)
+
+
+def test_clock_preview_follows_the_chosen_face(tmp_path):
+    lib = Library(tmp_path)
+    plain = lib.preview("b-clock")
+    lib.clock_face = "pup"
+    assert lib.preview("b-clock") != plain

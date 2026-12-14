@@ -147,6 +147,8 @@ def test_for_shows_it_briefly(calls):
     cli.main(["say", "hi", "--for", "4"])
     m, path, body = calls[-1]
     assert (m, path, body["op"], body["secs"]) == ("POST", "/v1/overlay", "say", 4.0)
+    cli.main(["clock", "--style", "pup"])
+    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "clock", "style": "pup"})
     cli.main(["clock", "--style", "3", "--for", "10"])
     assert calls[-1] == ("POST", "/v1/overlay", {"op": "clock", "style": 3, "secs": 10.0})
 

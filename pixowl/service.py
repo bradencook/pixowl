@@ -157,7 +157,7 @@ class Service:
                            idle_after_s=float(d.get("idle_after_min", 10)) * 60, last_active=self.last_active)
 
     def _custom_clock_style(self, params: dict | None = None) -> bool:
-        return str((params or {}).get("style", self.cfg["display"]["clock_style"])) == "custom"
+        return str((params or {}).get("style", self.cfg["display"]["clock_style"])) in clockface.FACES
 
     def _key(self, screen: Screen, now: float) -> tuple:
         key = screen.key
@@ -282,12 +282,15 @@ class Service:
             await self.draw(kind, pin)
 
     async def custom_clock(self) -> None:
-        await self.device.send_gif(await asyncio.to_thread(clockface.clock_gif, self.clock() + 2.0), timeout=30)
+        face = str(self.cfg["display"]["clock_style"])
+        face = face if face in clockface.FACES else "custom"
+        await self.device.send_gif(await asyncio.to_thread(clockface.clock_gif, self.clock() + 2.0, face=face),
+                                   timeout=30)
 
     async def builtin_clock(self) -> None:
         d = self.cfg["display"]
         style = d.get("clock_style", 1)
-        await self.device.clock(1 if str(style) == "custom" else int(style), bool(d.get("clock_show_date", True)),
+        await self.device.clock(1 if str(style) in clockface.FACES else int(style), bool(d.get("clock_show_date", True)),
                                 bool(d.get("clock_24h", False)))
 
     async def ensure_owl(self) -> None:
@@ -322,6 +325,7 @@ class Service:
     def library(self) -> Library:
         if self._library is None:
             self._library = Library(paths.state_dir() / "library")
+            self._library.clock_face = str(self.cfg["display"].get("clock_style", "custom"))
         return self._library
 
     def _check_pick(self, ids) -> list[str]:
@@ -611,11 +615,16 @@ class Service:
         self.last_key = None
 
     def set_clock_style(self, style) -> None:
-        if str(style) != "custom":
-            style = int(style)
+        if str(style) not in clockface.FACES:
+            try:
+                style = int(style)
+            except ValueError:
+                style = -1
             if not 0 <= style <= 8:
-                raise ValueError("clock style must be 0-8 or custom")
+                raise ValueError(f"clock style must be 0-8 or one of {', '.join(clockface.FACES)}")
         self.cfg["display"]["clock_style"] = style
+        if self._library is not None:
+            self._library.clock_face = str(style)
         cfgmod.save_config(self.cfg)
         self.last_key = None
 

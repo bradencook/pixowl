@@ -88,7 +88,7 @@ face (`display.clock_style`), so the pin itself is stored as `{"kind": "clock"}`
 `{"kind": "owl" | "clock", "after_min": 10}`. Either key may be left out; `after_min` is 0-1440.
 
 ### `PUT /v1/clock-style`
-`{"style": 0-8 | "custom"}`
+`{"style": 0-8 | "custom" | "pup"}`
 
 ### `PUT /v1/brightness`
 `{"level": 0-100}` and/or `{"mode": "auto" | "manual"}`

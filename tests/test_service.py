@@ -594,3 +594,15 @@ async def test_the_web_app_sees_the_brightness(svc):
     await svc.set_brightness(level=42)
     v = svc.library_view()
     assert v["brightness"] == 42 and v["brightness_mode"] == "manual"
+
+
+async def test_pup_face_is_drawn_by_pixowl_not_the_panel(svc):
+    svc.set_clock_style("pup")
+    await svc.set_mode({"kind": "clock"})
+    assert "send_gif" in svc.device.names() and "clock" not in svc.device.names()
+    assert svc.library.clock_face == "pup"
+
+
+def test_unknown_clock_face_is_refused(svc):
+    with pytest.raises(ValueError):
+        svc.set_clock_style("nope")

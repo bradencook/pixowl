@@ -25,7 +25,7 @@ needs you) still break through. Every command explains its options: `pixowl COMM
 | `pixowl say TEXT [--color HEX] [--rainbow 1-9] [--anim A] [--speed N] [--bg HEX] [--for S]` | `--anim`: `scroll_left`, `static`, `blink`, `fade`, `snowflake`, `scroll_up`. |
 | `pixowl say TEXT --fit [--color HEX] [--rainbow N] [--for S]` | pixowl draws it to sit still: the biggest of three fonts whose word-wrapped lines fit (4 letters × 3 lines, 5 × 4, or 8 × 5), centred, in capitals. Scrolls if it can't fit. At most 40 characters; any `--rainbow` means rainbow letters. Same drawing as the web app's preview. |
 | `pixowl emoji E [--for S]` | One emoji, drawn by the panel. |
-| `pixowl clock [--style 0-8\|custom] [--for S]` | `--style` also becomes the face for every clock from then on (the fallback clock, the web app's Clock). With `--for` it only tries the face. `custom` is pixowl's own face, re-sent every 10 minutes. |
+| `pixowl clock [--style 0-8\|custom\|pup] [--for S]` | `--style` also becomes the face for every clock from then on (the fallback clock, the web app's Clock). With `--for` it only tries the face. `custom` and `pup` (a puppy beside the time) are pixowl's own faces, re-sent every 10 minutes; only these show exactly as previewed in the web app. |
 | `pixowl auto` | Back to normal: add-on screens (e.g. Claude sessions) while they're active, the fallback screen otherwise. |
 
 ## What's saved
@@ -92,7 +92,7 @@ brightness = 20
 brightness_mode = "manual"    # or "auto"
 idle = "owl"                  # owl | clock
 idle_after_min = 10
-clock_style = 1               # 0-8 or "custom"
+clock_style = 1               # 0-8, "custom" or "pup"
 clock_show_date = true
 clock_24h = false
 

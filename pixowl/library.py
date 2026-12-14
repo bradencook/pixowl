@@ -66,6 +66,7 @@ class Library:
         self.root = Path(root)
         self._lock = threading.Lock()
         self._cache: dict[str, bytes] = {}
+        self.clock_face = "custom"          # the clock_style; the panel's own faces (0-8) can't be previewed
         try:
             self._index: list[dict] = json.loads((self.root / "index.json").read_text())
         except (FileNotFoundError, json.JSONDecodeError):
@@ -91,16 +92,18 @@ class Library:
         item = self.get(item_id)
         if not item["builtin"]:
             return self._file(item_id, "gif").read_bytes()
-        if item_id not in self._cache:
+        face = self.clock_face if self.clock_face in clockface.FACES else "custom"
+        key = f"{item_id}:{face}" if item_id == "b-clock" else item_id
+        if key not in self._cache:
             if item_id == "b-owl":
                 data = owl.owl_gif()
             elif item_id == "b-clock":
-                data = encode_hold([clockface.clock_frame(time.time())] * 2, [500, 500])
+                data = encode_hold([clockface.FACES[face](time.time())] * 2, [500, 500])
             else:
                 frames, ms = effects.effect_frames(item_id[2:])
                 data = gif_bytes(frames, ms, colors=96)
-            self._cache[item_id] = data
-        return self._cache[item_id]
+            self._cache[key] = data
+        return self._cache[key]
 
     def panel_file(self, item_id: str) -> Path | None:
         """The GIF to put in a panel slot; None for the owl (it has its own slot) and the clock

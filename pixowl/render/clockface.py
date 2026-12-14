@@ -1,5 +1,5 @@
-"""pixowl's own clock face. The panel can't keep time for a GIF, so the service pre-renders
-the next 30 minutes and re-sends it every 10."""
+"""pixowl's own clock faces. The panel can't keep time for a GIF, so the service pre-renders
+the next 30 minutes and re-sends it every 10. FACES maps a clock_style name to its frame drawer."""
 import io
 import time
 
@@ -32,14 +32,65 @@ def clock_frame(t: float) -> Image.Image:
     return img
 
 
-def clock_gif(start: float, minutes=CLOCK_SPAN_MIN, step=CLOCK_STEP) -> bytes:
+# A sitting puppy, drawn for pixowl: floppy brown ears, cream muzzle, blue collar with a gold tag.
+PUP = """
+...D.......D...
+..DDTTTTTTTDD..
+.DDTTTTTTTTTDD.
+.DDTTTTTTTTTDD.
+.DDTTKTTTKTTDD.
+.DDTTKTTTKTTDD.
+.DDTTTWWWTTTDD.
+.DDTTWWKWWTTDD.
+..DTTWWWWWTTD..
+...TTTWPWTTT...
+....TTTTTTT....
+....CCCGCCC....
+...TTTTTTTTT...
+..TTTTWWWTTTT..
+..TTTWWWWWTTT..
+.TTTTWWWWWTTTT.
+.TTTTTWWWTTTTT.
+.TTT.TT.TT.TTT.
+.TTT.TT.TT.TTT.
+WWWW.WW.WW.WWWW
+""".strip().splitlines()
+PUP_COLOURS = {"T": (196, 128, 64), "D": (110, 58, 26), "W": (245, 225, 190), "P": (255, 100, 130),
+               "C": (40, 120, 255), "G": (255, 200, 0)}
+
+
+def pup_frame(t: float) -> Image.Image:
+    """The puppy bottom left; hours over minutes on the right; weekday top left, day of month bottom right."""
+    lt = time.localtime(t)
+    img = Image.new("RGB", (W, H))
+    dim = not 7 <= lt.tm_hour < 19
+    top = H - len(PUP)
+    for y, row in enumerate(PUP):
+        for x, ch in enumerate(row):
+            if ch in PUP_COLOURS:
+                c = PUP_COLOURS[ch]
+                img.putpixel((x, top + y), tuple(v * 2 // 3 for v in c) if dim else c)
+    digits, grey = ((170, 120, 30), (80, 80, 80)) if dim else ((255, 200, 60), (150, 150, 150))
+    hh, mm = str(lt.tm_hour % 12 or 12), f"{lt.tm_min:02d}"
+    draw_big(img, W - big_width(hh), 1, hh, digits)
+    draw_big(img, W - big_width(mm), 13, mm, digits)
+    draw_text3x5(img, 1, 2, time.strftime("%a", lt).upper(), grey)
+    dd = str(lt.tm_mday)
+    draw_text3x5(img, W - text_width3x5(dd), 26, dd, grey)
+    return img
+
+
+FACES = {"custom": clock_frame, "pup": pup_frame}
+
+
+def clock_gif(start: float, minutes=CLOCK_SPAN_MIN, step=CLOCK_STEP, face: str = "custom") -> bytes:
     """Reads correctly if it starts playing at `start`: the first frame runs to the next
     step boundary so later frames line up. Identical neighbours merged, durations kept exact."""
     frames, durs = [], []
     t, end = start, start + minutes * 60
     while t < end:
         nxt = min((int(t) // step + 1) * step, end)
-        frames.append(clock_frame(t))
+        frames.append(FACES[face](t))
         durs.append(max(20, int(round((nxt - t) * 100)) * 10))
         t = nxt
     out_f, out_d = [frames[0]], [durs[0]]

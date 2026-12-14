@@ -145,11 +145,10 @@ def test_picture_clock_puts_the_picture_beside_the_time_on_a_light_background():
     a = clockface.FACES["picture"](t, pic)
     b = clockface.FACES["picture"](t + 60, pic)
     assert a.getpixel((0, 31)) == clockface.PIC_BG                  # the picture's white becomes the background
-    assert (0, 0, 0) in [a.getpixel((x, y)) for x in range(18) for y in range(8, 32)]
-    assert a.crop((0, 7, 18, 32)).tobytes() == b.crop((0, 7, 18, 32)).tobytes()
-    assert a.crop((19, 7, 32, 32)).tobytes() != b.crop((19, 7, 32, 32)).tobytes()
-    top = [a.getpixel((x, y)) != clockface.PIC_BG for y in range(1, 6) for x in range(32)]
-    assert sum(top) > 20                                            # "MON 14" together on the top line
+    assert (0, 0, 0) in [a.getpixel((x, y)) for x in range(18) for y in range(32)]
+    assert a.crop((0, 0, 18, 32)).tobytes() == b.crop((0, 0, 18, 32)).tobytes()
+    assert a.crop((19, 0, 32, 32)).tobytes() != b.crop((19, 0, 32, 32)).tobytes()
+    assert {a.getpixel((x, y)) for x in range(19, 32) for y in range(32)} == {clockface.PIC_BG, clockface.PIC_TIME}
     assert clockface.clock_gif(t, minutes=1, face="picture", picture=pic)[:3] == b"GIF"
 
 
@@ -157,11 +156,13 @@ def test_picture_clock_keeps_a_one_pixel_border_around_the_picture_and_the_time(
     import time as _t
     from PIL import Image
     from pixowl.render import clockface
-    pic = Image.new("RGB", (17, 24), (0, 0, 0))                     # fills its whole space, dark
-    pic.putpixel((0, 0), (255, 255, 255)); pic.putpixel((16, 23), (255, 255, 255))
+    pic = Image.new("RGB", (19, 26), (255, 255, 255))               # white around a dark 17x24 shape
+    pic.paste((0, 0, 0), (1, 1, 18, 25))
     for hm in ((10, 48), (12, 0), (9, 5)):
         img = clockface.FACES["picture"](_t.mktime((2026, 12, 14, *hm, 0, 0, 0, -1)), pic)
         edge = [img.getpixel((x, y)) for x in range(32) for y in range(32) if x in (0, 31) or y in (0, 31)]
         assert set(edge) == {clockface.PIC_BG}
-        gap = [img.getpixel((18, y)) for y in range(7, 32)] + [img.getpixel((x, 6)) for x in range(32)]
-        assert set(gap) == {clockface.PIC_BG}                       # picture, date and time never touch
+        assert {img.getpixel((18, y)) for y in range(32)} == {clockface.PIC_BG}   # picture and time never touch
+        for x0, x1 in ((0, 18), (19, 32)):                          # no date; both centred top to bottom
+            rows = [y for y in range(32) if any(img.getpixel((x, y)) != clockface.PIC_BG for x in range(x0, x1))]
+            assert abs(rows[0] - (31 - rows[-1])) <= 1

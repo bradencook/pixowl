@@ -34,8 +34,8 @@ def clock_frame(t: float, picture: Image.Image | None = None) -> Image.Image:
 
 PIC_BG = (232, 222, 196)                         # light, a little warm
 PIC_BG_NIGHT = (96, 90, 78)
-PIC_INK = (0, 0, 0)                             # unlit LEDs: reads as dark on the light background
-PIC_BOX = (1, 7, 18, 31)                        # where the picture goes: left side, under the date, 1px border
+PIC_TIME = (210, 20, 20)                        # red digits
+PIC_BOX = (1, 1, 18, 31)                        # where the picture goes: left side, 1px border
 
 
 def _place_picture(img: Image.Image, pic: Image.Image, night: bool) -> None:
@@ -53,7 +53,7 @@ def _place_picture(img: Image.Image, pic: Image.Image, night: bool) -> None:
     if pic.width > bw or pic.height > bh:
         k = min(bw / pic.width, bh / pic.height)
         pic = pic.resize((max(1, round(pic.width * k)), max(1, round(pic.height * k))), Image.Resampling.LANCZOS)
-    ox, oy = PIC_BOX[0] + (bw - pic.width) // 2, PIC_BOX[3] - pic.height
+    ox, oy = PIC_BOX[0] + (bw - pic.width) // 2, PIC_BOX[1] + (bh - pic.height) // 2
     for y in range(pic.height):
         for x in range(pic.width):
             c = pic.getpixel((x, y))
@@ -63,17 +63,16 @@ def _place_picture(img: Image.Image, pic: Image.Image, night: bool) -> None:
 
 
 def picture_frame(t: float, picture: Image.Image | None = None) -> Image.Image:
-    """A light face: "MON 14" across the top, a saved picture on the left, hours over minutes on the right."""
+    """A light face: a saved picture on the left, hours over minutes on the right, both centred top to bottom."""
     lt = time.localtime(t)
     night = not 7 <= lt.tm_hour < 19
     img = Image.new("RGB", (W, H), PIC_BG_NIGHT if night else PIC_BG)
-    date = f"{time.strftime('%a', lt).upper()} {lt.tm_mday}"
-    draw_text3x5(img, (W - text_width3x5(date)) // 2 + 1, 1, date, PIC_INK)
     if picture is not None:
         _place_picture(img, picture, night)
     hh, mm = str(lt.tm_hour % 12 or 12), f"{lt.tm_min:02d}"
-    _draw5x7(img, W - 1 - _width5x7(hh), 10, hh, PIC_INK)          # 5x7 digits leave a border on the right
-    _draw5x7(img, W - 1 - _width5x7(mm), 20, mm, PIC_INK)
+    top = (H - 17) // 2                                             # two 7-row lines, 3 rows apart
+    _draw5x7(img, W - 1 - _width5x7(hh), top, hh, PIC_TIME)          # 5x7 digits leave a border on the right
+    _draw5x7(img, W - 1 - _width5x7(mm), top + 10, mm, PIC_TIME)
     return img
 
 

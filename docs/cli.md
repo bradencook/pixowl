@@ -93,7 +93,7 @@ brightness_mode = "manual"    # or "auto"
 idle = "owl"                  # owl | clock
 idle_after_min = 10
 clock_style = 1               # 0-8, "custom" or "picture"
-clock_picture = ""            # the saved picture the picture clock shows
+clock_picture = ""            # the saved picture the picture clock was set from (it keeps its own copy)
 clock_show_date = true
 clock_24h = false
 

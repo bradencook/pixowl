@@ -148,7 +148,8 @@ def test_clock_preview_follows_the_chosen_face(tmp_path):
     b = io.BytesIO(); Image.new("RGB", (32, 32), (255, 255, 255)).save(b, "PNG")
     import base64
     item = lib.add_picture("dog", b.getvalue(), [1000])
-    lib.clock_face, lib.clock_picture = "picture", item["id"]
+    lib.clock_face = "picture"
+    lib.set_clock_picture(item["id"])
     assert lib.preview("b-clock") != plain
 
 

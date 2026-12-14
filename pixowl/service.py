@@ -284,7 +284,7 @@ class Service:
     async def custom_clock(self) -> None:
         face = str(self.cfg["display"]["clock_style"])
         face = face if face in clockface.FACES else "custom"
-        pic = self.library.picture_image(self.cfg["display"].get("clock_picture", "")) if face == "picture" else None
+        pic = self.library.clock_image() if face == "picture" else None
         if face == "picture" and pic is None:
             face = "custom"
         await self.device.send_gif(await asyncio.to_thread(clockface.clock_gif, self.clock() + 2.0, face=face,
@@ -576,9 +576,8 @@ class Service:
             raise ValueError(f"mode must be one of {', '.join(MODE_KINDS)}")
         if kind == "clock" and "picture" in mode:   # the picture clock's picture
             pid = str(mode.pop("picture"))
-            if self.library.picture_image(pid) is None:
-                raise ValueError("the picture clock needs one of your saved pictures")
-            self.cfg["display"]["clock_picture"] = self.library.clock_picture = pid
+            self.library.set_clock_picture(pid)
+            self.cfg["display"]["clock_picture"] = pid
         if kind == "clock" and "style" in mode:     # the face you pin becomes the face everywhere
             self.set_clock_style(mode.pop("style"))
         if kind == "effect" and mode.get("name") not in effects.EFFECTS:
@@ -631,7 +630,7 @@ class Service:
                 style = -1
             if not 0 <= style <= 8:
                 raise ValueError(f"clock style must be 0-8 or one of {', '.join(clockface.FACES)}")
-        if style == "picture" and self.library.picture_image(self.cfg["display"].get("clock_picture", "")) is None:
+        if style == "picture" and self.library.clock_image() is None:
             raise ValueError("pick the picture clock's picture first (pixowl clock --picture NAME)")
         self.cfg["display"]["clock_style"] = style
         if self._library is not None:

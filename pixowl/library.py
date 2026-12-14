@@ -67,7 +67,8 @@ class Library:
         self._lock = threading.Lock()
         self._cache: dict[str, bytes] = {}
         self.clock_face = "custom"          # the clock_style; the panel's own faces (0-8) can't be previewed
-        self.clock_picture = ""             # the saved picture the picture clock shows
+        self.clock_picture = ""             # the saved picture the picture clock was set from
+        self._clock_version = 0
         try:
             self._index: list[dict] = json.loads((self.root / "index.json").read_text())
         except (FileNotFoundError, json.JSONDecodeError):
@@ -94,12 +95,12 @@ class Library:
         if not item["builtin"]:
             return self._file(item_id, "gif").read_bytes()
         face = self.clock_face if self.clock_face in clockface.FACES else "custom"
-        pic = self.picture_image(self.clock_picture) if face == "picture" and item_id == "b-clock" else None
+        pic = self.clock_image() if face == "picture" and item_id == "b-clock" else None
         if face == "picture" and pic is None:
             face = "custom"
         key = item_id
         if item_id == "b-clock":                 # this minute's time on the chosen face; older minutes dropped
-            key = f"b-clock:{face}:{self.clock_picture if pic else ''}:{int(time.time() // 60)}"
+            key = f"b-clock:{face}:{self.clock_picture if pic else ''}:{self._clock_version}:{int(time.time() // 60)}"
             for k in [k for k in self._cache if k.startswith("b-clock:") and k != key]:
                 del self._cache[k]
         if key not in self._cache:
@@ -122,6 +123,23 @@ class Library:
         if not item or item["builtin"] or item.get("kind") != "picture":
             return None
         with Image.open(self._file(item_id, "gif")) as im:
+            return im.convert("RGB")
+
+    def set_clock_picture(self, item_id: str) -> None:
+        """Give the picture clock its own copy of a saved picture, so deleting that picture later
+        doesn't change the clock."""
+        if self.picture_image(item_id) is None:
+            raise ValueError("the picture clock needs one of your saved pictures")
+        _write(self.root / "clock-picture.gif", self._file(item_id, "gif").read_bytes())
+        self.clock_picture = item_id
+        self._clock_version += 1
+
+    def clock_image(self) -> Image.Image | None:
+        """The picture clock's picture, or None if none was ever chosen."""
+        path = self.root / "clock-picture.gif"
+        if not path.exists():
+            return None
+        with Image.open(path) as im:
             return im.convert("RGB")
 
     def panel_file(self, item_id: str) -> Path | None:

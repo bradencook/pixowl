@@ -618,3 +618,17 @@ async def test_picture_clock_needs_a_picture(svc):
 def test_unknown_clock_face_is_refused(svc):
     with pytest.raises(ValueError):
         svc.set_clock_style("nope")
+
+
+async def test_picture_clock_keeps_its_picture_after_the_saved_one_is_deleted(svc):
+    import io
+    from PIL import Image
+    b = io.BytesIO(); Image.new("RGB", (32, 32), (255, 255, 255)).save(b, "PNG")
+    item = svc.library.add_picture("dog", b.getvalue(), [1000])
+    await svc.set_mode({"kind": "clock", "style": "picture", "picture": item["id"]})
+    before = svc.library.preview("b-clock")
+    svc.library.delete(item["id"])
+    assert svc.library.clock_image() is not None
+    assert svc.library.preview("b-clock") == before
+    await svc.custom_clock()
+    assert svc.cfg["display"]["clock_style"] == "picture"

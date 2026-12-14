@@ -92,7 +92,7 @@ def picture_frame(t: float, picture: Image.Image | None = None) -> Image.Image:
         _place_picture(img, picture, night)
     hh, mm = str(lt.tm_hour % 12 or 12), f"{lt.tm_min:02d}"
     top = (H - 25) // 2                                             # two 11-row lines, 3 rows apart
-    _draw5x7(img, W - 2 - _width5x7(hh), top, hh, PIC_TIME, rows=TALL11)   # 5 wide leaves a border
+    _draw5x7(img, W - 2 - _width5x7(hh), top + 1, hh, PIC_TIME, rows=TALL11)   # 5 wide leaves a border
     _draw5x7(img, W - 2 - _width5x7(mm), top + 14, mm, PIC_TIME, rows=TALL11)
     return img
 

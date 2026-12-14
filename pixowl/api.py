@@ -7,7 +7,6 @@ import base64
 import binascii
 import hmac
 import ipaddress
-import time
 from pathlib import Path
 
 import logging
@@ -15,7 +14,6 @@ import logging
 from aiohttp import web
 from PIL import Image
 
-from pixowl import paths
 from pixowl.device import DeviceError
 from pixowl.render import message
 from pixowl.render.gif import InvalidImage
@@ -29,13 +27,6 @@ log = logging.getLogger("pixowl.api")
 
 class BadRequest(Exception):
     pass
-
-
-def _is_loopback(request: web.Request) -> bool:
-    try:
-        return ipaddress.ip_address(request.remote or "").is_loopback
-    except ValueError:
-        return False
 
 
 def _err(status: int, msg: str) -> web.Response:
@@ -118,28 +109,6 @@ async def _body(request) -> dict:
     return data
 
 
-def _file_from(request, body: dict, key: str = "path") -> str:
-    """A local path (only from this machine) or an uploaded image_b64 + filename."""
-    if body.get("image_b64"):
-        try:
-            raw = base64.b64decode(body["image_b64"], validate=True)
-        except (binascii.Error, ValueError) as e:
-            raise BadRequest("image_b64 is not valid base64") from e
-        if len(raw) > MAX_UPLOAD:
-            raise BadRequest("image is larger than 20 MB")
-        d = paths.state_dir() / "uploads"
-        d.mkdir(parents=True, exist_ok=True)
-        name = Path(str(body.get("filename") or "upload.gif")).name
-        p = d / f"{int(time.time() * 1000)}-{name}"
-        p.write_bytes(raw)
-        return str(p)
-    if body.get(key):
-        if not _is_loopback(request):
-            raise BadRequest("file paths are only accepted from this computer; upload image_b64 instead")
-        return str(body[key])
-    raise BadRequest("give image_b64 + filename (or path, from this computer)")
-
-
 def create_app(service: Service, token: str = "") -> web.Application:
     app = web.Application(middlewares=[_browser_guard(token), _auth(token), _errors], client_max_size=MAX_UPLOAD * 2)
     r = web.RouteTableDef()
@@ -155,27 +124,12 @@ def create_app(service: Service, token: str = "") -> web.Application:
         b = await _body(request)
         op = b.pop("op", None)
         secs = float(b.pop("secs", 8) or 8)
-        if op == "show":
-            b["path"] = _file_from(request, b)
-            b.pop("image_b64", None)
         await service.overlay(op, b, secs)
         return web.json_response({"ok": True})
 
     @r.put("/v1/mode")
     async def mode(request):
-        b = await _body(request)
-        kind = b.get("kind")
-        if kind == "show":
-            b["path"] = _file_from(request, b)
-            b.pop("image_b64", None)
-        elif kind in ("gallery", "playlist"):
-            items = b.get("items") or []
-            if items and not _is_loopback(request):
-                raise BadRequest("file paths are only accepted from this computer; use uploads")
-            for up in b.pop("uploads", []) or []:
-                items.append(_file_from(request, up))
-            b["items"] = items
-        applied = await service.set_mode(b)
+        applied = await service.set_mode(await _body(request))
         return web.json_response({"ok": True, "applied": applied})
 
     @r.put("/v1/idle")
@@ -193,18 +147,6 @@ def create_app(service: Service, token: str = "") -> web.Application:
     async def brightness(request):
         b = await _body(request)
         await service.set_brightness(b.get("level"), b.get("mode"))
-        return web.json_response({"ok": True})
-
-    @r.get("/v1/gallery")
-    async def gallery(request):
-        return web.json_response({"items": service.gallery_list()})
-
-    @r.post("/v1/gallery/remove")
-    async def gallery_remove(request):
-        slots = (await _body(request)).get("slots")
-        if not isinstance(slots, list) or not slots or not all(isinstance(x, int) for x in slots):
-            raise BadRequest("slots must be a list of slot numbers, e.g. [2, 5]")
-        await service.gallery_remove(slots)
         return web.json_response({"ok": True})
 
     @r.post("/v1/live")

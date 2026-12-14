@@ -28,21 +28,6 @@ async def test_overlay_say(aiohttp_client, svc):
     assert svc.device.calls[-1][0] == "text"
 
 
-async def test_show_rejects_non_image_400(aiohttp_client, svc):
-    c = await aiohttp_client(api.create_app(svc))
-    r = await c.post("/v1/overlay", json={"op": "show", "image_b64": base64.b64encode(b"nope").decode(),
-                                          "filename": "x.gif"})
-    assert r.status == 400 and "image" in (await r.json())["error"]
-
-
-async def test_show_b64_ok(aiohttp_client, svc, tmp_path):
-    p = tmp_path / "a.png"; Image.new("RGB", (8, 8), (200, 0, 0)).save(p)
-    c = await aiohttp_client(api.create_app(svc))
-    r = await c.post("/v1/overlay", json={"op": "show", "image_b64": base64.b64encode(p.read_bytes()).decode(),
-                                          "filename": "a.png"})
-    assert r.status == 200 and "send_gif" in svc.device.names()
-
-
 async def test_paused_returns_409(aiohttp_client, svc):
     c = await aiohttp_client(api.create_app(svc))
     await c.post("/v1/service/pause")
@@ -69,37 +54,14 @@ async def test_serve_refuses_lan_without_token(svc):
         await api.serve(svc, "0.0.0.0", 7695, "")
 
 
-async def test_path_upload_refused_from_non_loopback(aiohttp_client, svc, monkeypatch, tmp_path):
-    p = tmp_path / "a.png"; Image.new("RGB", (8, 8)).save(p)
-    monkeypatch.setattr(api, "_is_loopback", lambda request: False)
-    c = await aiohttp_client(api.create_app(svc))
-    r = await c.post("/v1/overlay", json={"op": "show", "path": str(p)})
-    assert r.status == 400
-
-
 async def test_mode_and_idle_and_layers(aiohttp_client, svc):
     c = await aiohttp_client(api.create_app(svc))
     assert (await c.put("/v1/mode", json={"kind": "clock"})).status == 200
-    assert (await c.put("/v1/idle", json={"kind": "gallery"})).status == 200
+    assert (await c.put("/v1/idle", json={"kind": "clock"})).status == 200
     assert (await c.put("/v1/idle", json={"kind": "nope"})).status == 400
     r = await c.post("/v1/layers/ext", json={"gif_b64": base64.b64encode(b"GIF89a").decode(), "attention": True})
     assert r.status == 200 and svc.layers["ext"].attention
     assert (await c.delete("/v1/layers/ext")).status == 200 and "ext" not in svc.layers
-
-
-def _truncated_png(tmp_path):
-    p = tmp_path / "full.png"
-    Image.effect_noise((64, 64), 80).convert("RGB").save(p)
-    data = p.read_bytes()
-    return data[: len(data) // 2]
-
-
-async def test_show_rejects_truncated_image_400_before_device(aiohttp_client, svc, tmp_path):
-    c = await aiohttp_client(api.create_app(svc))
-    r = await c.post("/v1/overlay", json={"op": "show", "filename": "half.png",
-                                          "image_b64": base64.b64encode(_truncated_png(tmp_path)).decode()})
-    assert r.status == 400 and "image" in (await r.json())["error"]
-    assert svc.device.calls == []
 
 
 async def test_unexpected_error_is_json_500(aiohttp_client, svc, monkeypatch):
@@ -141,21 +103,6 @@ async def test_idle_route_takes_a_timeout(aiohttp_client, svc):
     assert (await c.put("/v1/idle", json={"after_min": 3})).status == 200
     assert svc.cfg["display"]["idle_after_min"] == 3
     assert (await c.put("/v1/idle", json={"after_min": "soon"})).status == 400
-
-
-async def test_gallery_list_and_remove_routes(aiohttp_client, svc, tmp_path):
-    files = []
-    for i, n in enumerate(("cat", "dog"), 1):
-        Image.new("RGB", (32, 32), (90 * i, 9, 9)).save(tmp_path / f"{n}.png")
-        files.append(str(tmp_path / f"{n}.png"))
-    c = await aiohttp_client(api.create_app(svc))
-    assert (await c.put("/v1/mode", json={"kind": "gallery", "items": files})).status == 200
-    r = await c.get("/v1/gallery")
-    assert (await r.json())["items"] == [{"slot": 1, "name": "cat.png"}, {"slot": 2, "name": "dog.png"}]
-    assert (await c.post("/v1/gallery/remove", json={"slots": [1]})).status == 200
-    assert (await (await c.get("/v1/gallery")).json())["items"] == [{"slot": 2, "name": "dog.png"}]
-    assert (await c.post("/v1/gallery/remove", json={"slots": [7]})).status == 400
-    assert (await c.post("/v1/gallery/remove", json={"slots": "1"})).status == 400
 
 
 async def test_live_routes(aiohttp_client, svc):
@@ -239,3 +186,19 @@ async def test_status_check_pings_the_panel(aiohttp_client, svc):
     svc.device.calls.clear()
     await c.get("/v1/status")
     assert "ping" not in svc.device.names()
+
+
+async def test_a_saved_thing_shows_for_a_few_seconds(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    r = await c.post("/v1/overlay", json={"op": "item", "id": "b-fire", "secs": 5})
+    assert r.status == 200 and "send_gif" in svc.device.names()
+    r = await c.post("/v1/overlay", json={"op": "item", "id": "nope"})
+    assert r.status == 400
+
+
+async def test_file_paths_and_the_panel_gallery_are_gone_from_the_api(aiohttp_client, svc, tmp_path):
+    c = await aiohttp_client(api.create_app(svc))
+    assert (await c.post("/v1/overlay", json={"op": "show", "path": str(tmp_path)})).status == 400
+    assert (await c.put("/v1/mode", json={"kind": "gallery"})).status == 400
+    assert (await c.put("/v1/mode", json={"kind": "playlist"})).status == 400
+    assert (await c.get("/v1/gallery")).status == 404

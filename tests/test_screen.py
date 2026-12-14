@@ -5,7 +5,7 @@ NOW = 10_000.0
 
 def st(**kw):
     base = dict(pinned={"kind": "auto"}, overlay=None, layers={}, idle="owl", idle_after_s=600,
-                last_active=NOW, gallery_ready=False)
+                last_active=NOW)
     base.update(kw)
     return ScreenState(**base)
 
@@ -37,8 +37,8 @@ def test_expired_overlay_ignored():
 
 
 def test_pinned_hides_normal_layers():
-    s = decide(st(pinned={"kind": "gallery"}, layers={"c": lay("c")}), NOW)
-    assert s.kind == "pinned" and s.payload == {"kind": "gallery"}
+    s = decide(st(pinned={"kind": "owl"}, layers={"c": lay("c")}), NOW)
+    assert s.kind == "pinned" and s.payload == {"kind": "owl"}
 
 
 def test_auto_shows_top_priority_layer():
@@ -56,9 +56,8 @@ def test_inactive_layers_still_shown_within_timeout():
     assert s.kind == "layer"
 
 
-def test_idle_gallery_needs_gallery_ready():
-    assert decide(st(idle="gallery", gallery_ready=False), NOW).payload == "clock"
-    assert decide(st(idle="gallery", gallery_ready=True), NOW).payload == "gallery"
+def test_an_old_gallery_idle_setting_shows_the_owl():
+    assert decide(st(idle="gallery"), NOW).payload == "owl"
 
 
 def test_idle_owl():

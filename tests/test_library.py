@@ -95,7 +95,7 @@ def test_a_strip_that_is_not_32_high_is_refused(lib):
 
 def test_names_are_tidied(lib):
     assert lib.add_picture("   ", strip([(1, 1, 1)]), [100])["name"] == "Picture"
-    assert len(lib.add_picture("n" * 200, strip([(1, 1, 1)]), [100])["name"]) == 40
+    assert len(lib.add_picture("n" * 200, strip([(2, 2, 2)]), [100])["name"]) == 40
 
 
 def test_builtin_previews_and_panel_files(lib):
@@ -111,3 +111,32 @@ def test_builtin_previews_and_panel_files(lib):
 def test_unknown_ids_are_refused(lib):
     with pytest.raises(ValueError):
         lib.preview("nope")
+
+
+def test_the_same_picture_twice_is_found_not_saved_again(lib):
+    a = lib.add_picture("Biscuit", strip([(200, 40, 0)]), [1000])
+    b = lib.add_picture("Other name", strip([(200, 40, 0)]), [1000])
+    assert b["id"] == a["id"] and b["name"] == "Biscuit"
+    assert len([i for i in lib.items() if not i["builtin"]]) == 1
+
+
+def test_strip_from_file_gives_the_upload_the_web_app_sends(lib, tmp_path):
+    from pixowl.library import strip_from_file
+    src = tmp_path / "anim.gif"
+    frames = [Image.new("RGB", (64, 64), c) for c in ((255, 0, 0), (0, 0, 255))]
+    frames[0].save(src, save_all=True, append_images=frames[1:], duration=[200, 300], loop=0)
+    png, delays = strip_from_file(src)
+    assert delays == [200, 300]
+    item = lib.add_picture("anim", png, delays)
+    assert item["frames"] == 2
+
+
+def test_strip_from_file_samples_long_animations_down_to_the_frame_cap(tmp_path):
+    from pixowl.library import strip_from_file
+    src = tmp_path / "long.gif"
+    frames = [Image.new("RGB", (32, 32), (i, 0, 0)) for i in range(MAX_FRAMES * 2 + 10)]
+    frames[0].save(src, save_all=True, append_images=frames[1:], duration=40, loop=0)
+    png, delays = strip_from_file(src)
+    assert len(delays) <= MAX_FRAMES
+    with Image.open(io.BytesIO(png)) as im:
+        assert im.size == (32 * len(delays), 32)

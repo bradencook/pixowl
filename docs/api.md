@@ -14,8 +14,8 @@ JSON. The Python client is `pixowl.client.Client`.
   `[::1]`; a request carrying an `Origin` header must come from the service's own origin
   (`403` otherwise); request bodies must be `application/json` (`415` otherwise). This stops
   web pages from driving your panel through your browser.
-- File **paths** are accepted only from the same machine. Remote callers upload images as
-  base64 (`image_b64` + `filename`, at most 20 MB).
+- No route takes a file path: pictures arrive as finished 32×32 frames
+  (`POST /v1/library/pictures`), so a caller on another computer works the same as a local one.
 
 ## Errors
 
@@ -42,7 +42,6 @@ JSON. The Python client is `pixowl.client.Client`.
   "brightness": 20, "brightness_mode": "manual",
   "address": "…", "error": "", "warnings": [],
   "addons": {"claude": "ok"}, "addon_errors": {},
-  "gallery_count": 7
 }
 ```
 `screen` is one of `attention`, `overlay`, `pinned`, `layer`, `idle`, or `null` before the
@@ -63,45 +62,36 @@ something is being sent it is skipped, since the link is evidently working.
 ```json
 {"op": "say", "text": "lunch is here", "color": "ff8800", "rainbow": 0, "anim": "scroll_left", "secs": 8}
 {"op": "emoji", "text": "🎉", "secs": 6}
-{"op": "show", "image_b64": "R0lGOD…", "filename": "cat.gif", "fit": "crop", "knockout": true, "secs": 10}
+{"op": "item", "id": "3f9a1c0b2d4e", "secs": 10}
 {"op": "effect", "name": "fire", "secs": 10}
 {"op": "clock", "style": 3, "secs": 15}
 ```
-`secs` defaults to 8. Returns `{"ok": true}`.
+`item` is anything from `GET /v1/library` (a saved picture or message, or a built-in such as
+`b-owl`). `secs` defaults to 8. Returns `{"ok": true}`.
 
 ### `PUT /v1/mode`: pin what the panel shows
 
 ```json
 {"kind": "auto"}
 {"kind": "clock", "style": "custom"}
-{"kind": "show", "image_b64": "…", "filename": "logo.png", "knockout": false, "fit": "crop"}
-{"kind": "gallery", "uploads": [{"image_b64": "…", "filename": "a.gif"}], "every": 30,
- "shuffle": false, "knockout": false, "fit": "crop", "tempo": 1.0, "add": false}
-{"kind": "playlist", "items": ["/local/path/a.gif"], "every": 30}
+{"kind": "library", "items": ["3f9a1c0b2d4e", "b-fire"]}
 {"kind": "effect", "name": "plasma"}
 {"kind": "say", "text": "OPEN", "color": "28e678"}
 {"kind": "emoji", "text": "🦉"}
 {"kind": "owl"}
 ```
 Returns `{"ok": true, "applied": true}`. `applied` is `false` when the mode was saved but the
-panel was unreachable. It is applied on reconnect.
+panel was unreachable. It is applied on reconnect. A clock's `style` also becomes the default
+face (`display.clock_style`), so the pin itself is stored as `{"kind": "clock"}`.
 
 ### `PUT /v1/idle`
-`{"kind": "owl" | "clock" | "gallery", "after_min": 10}`. Either key may be left out; `after_min` is 0-1440.
+`{"kind": "owl" | "clock", "after_min": 10}`. Either key may be left out; `after_min` is 0-1440.
 
 ### `PUT /v1/clock-style`
 `{"style": 0-8 | "custom"}`
 
 ### `PUT /v1/brightness`
 `{"level": 0-100}` and/or `{"mode": "auto" | "manual"}`
-
-### `GET /v1/gallery`
-`{"items": [{"slot": 1, "name": "cat.gif"}, {"slot": 4, "name": null}]}`. Slots can have gaps;
-`name` is null for images saved by an older pixowl.
-
-### `POST /v1/gallery/remove`
-`{"slots": [2, 5]}`. Deletes those slots and keeps the rest playing. 400 if a slot isn't in the
-gallery. To add, use `PUT /v1/mode` with `"kind": "gallery", "add": true`.
 
 ### Live drawing: `POST /v1/live`, `/v1/live/pixels`, `/v1/live/stop`
 For games and other real-time drawing. `{"owner": "snake"}` takes the screen (starting from
@@ -139,14 +129,15 @@ secrets); everything below does, like the rest of the API.
   404 for unknown ids.
 - `POST /v1/library/pictures`: `{"name": "Biscuit", "strip_png_b64": "…", "delays": [100, …]}`.
   The frames are 32×32 side by side in one PNG (at most 120); a delay in ms per frame (20-10000).
-  The browser does the decoding, cropping and clean-up; pixowl encodes the GIF. Returns `{"item": …}`.
+  The browser (or the CLI) does the decoding, cropping and clean-up; pixowl encodes the GIF.
+  Returns `{"item": …}`. The same frames and delays again return the item already saved.
 - `POST /v1/library/messages`: `{"text": "HALF OFF RUGS", "color": "ffc800" | "rainbow", "style": "fit" | "scroll"}`.
 - `POST /v1/message-preview`: same body; returns the GIF and an `X-Pixowl-Style` header saying
   whether it sits still (`fit`) or had to scroll.
 - `DELETE /v1/library/{id}`: deletes something people added (400 for built-ins). If it was
-  showing, it leaves the cycle; the last one going unpins.
+  showing, it leaves the cycle; when the last one goes, the panel goes back to auto.
 - `PUT /v1/showing`: `{"items": [ids]}`. One shows on its own: played from its saved slot if it
-  has one, else sent as a single loop (seconds, like `pixowl show`). Several take turns: each is
+  has one, else sent as a single loop (seconds). Several take turns: each is
   saved on the panel holding about 30 s of play, so the first time is slower (a 158 KB fire
   took 23 s) and later picks of the same things are instant. The clock only shows on its own; at most 29 at once (plus the owl).
   Returns at once; uploads happen in the background and `sending` reports them. Same as

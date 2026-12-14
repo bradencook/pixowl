@@ -9,6 +9,7 @@ Layout under `root`: index.json (newest last), items/<id>.gif (panel source and 
 items/<id>.png (the uploaded strip, kept as the original), builtin/<id>.gif (effect sources)."""
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -20,7 +21,7 @@ from pathlib import Path
 from PIL import Image
 
 from pixowl.render import H, W, clockface, effects, message, owl
-from pixowl.render.gif import encode_hold, gif_bytes
+from pixowl.render.gif import encode_hold, gif_bytes, load_frames
 
 MAX_FRAMES = 120
 MAX_ITEMS = 500
@@ -35,6 +36,22 @@ BUILTINS = ([{"id": "b-owl", "name": "Owl"}, {"id": "b-clock", "name": "Clock"}]
 def _name(name, default: str) -> str:
     name = " ".join(str(name or "").split())
     return (name or default)[:MAX_NAME]
+
+
+def strip_from_file(path, fit: bool = False, knockout: bool = False) -> tuple[bytes, list[int]]:
+    """Any image/GIF → (PNG strip of 32x32 frames, ms per frame): the same upload the web app
+    sends, so the CLI works the same against a pixowl on another machine. Long animations are
+    sampled down to MAX_FRAMES, keeping their running time."""
+    frames, durs = load_frames(path, fit, knockout)
+    step = max(1, -(-len(frames) // MAX_FRAMES))
+    frames, durs = frames[::step], [sum(durs[i:i + step]) for i in range(0, len(durs), step)]
+    durs = [min(MAX_DELAY_MS, max(MIN_DELAY_MS, int(d))) for d in durs]
+    sheet = Image.new("RGB", (W * len(frames), H))
+    for i, f in enumerate(frames):
+        sheet.paste(f, (i * W, 0))
+    b = io.BytesIO()
+    sheet.save(b, "PNG", optimize=True)
+    return b.getvalue(), durs
 
 
 def _write(path: Path, data: bytes) -> None:
@@ -141,9 +158,14 @@ class Library:
             raise ValueError("picture: delays must be numbers of milliseconds") from None
         if len(delays) != n or not all(MIN_DELAY_MS <= d <= MAX_DELAY_MS for d in delays):
             raise ValueError(f"picture: give {n} delays of {MIN_DELAY_MS}-{MAX_DELAY_MS} ms")
+        sha = hashlib.sha1(sheet.tobytes() + json.dumps(delays).encode()).hexdigest()[:16]
+        for i in self._index:                       # the same picture again: hand back the saved one
+            if i.get("sha") == sha:
+                return dict(i, builtin=False)
         frames = [sheet.crop((i * W, 0, i * W + W, H)) for i in range(n)]
         gif = encode_hold(frames * 2, [500, 500]) if n == 1 else gif_bytes(frames, delays, colors=96)
-        return self._add({"kind": "picture", "name": _name(name, "Picture"), "frames": n}, gif, strip_png)
+        return self._add({"kind": "picture", "name": _name(name, "Picture"), "frames": n, "sha": sha},
+                         gif, strip_png)
 
     def add_message(self, text: str, color: str = "ffffff", style: str = "fit") -> dict:
         gif = message.message_gif(text, color, style)

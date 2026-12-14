@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -101,6 +102,24 @@ def uninstall() -> None:
         subprocess.run(["systemctl", "--user", "disable", "--now", "pixowl.service"], capture_output=True)
         _unit_path().unlink(missing_ok=True)
         subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
+
+
+def start(client, timeout: float = 15) -> None:
+    """Start the service the way it normally runs: through launchd/systemd when installed (so it
+    stays managed), else in the background."""
+    if not is_installed():
+        client.ensure_service(timeout=timeout)
+        return
+    if sys.platform == "darwin":
+        subprocess.run(["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/{LABEL}"], check=True)
+    else:
+        subprocess.run(["systemctl", "--user", "restart", "pixowl.service"], check=True)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if client.reachable():
+            return
+        time.sleep(0.2)
+    raise RuntimeError("the pixowl service didn't come back — see `pixowl service logs`")
 
 
 def logs(n: int = 50) -> str:

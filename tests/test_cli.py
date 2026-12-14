@@ -25,25 +25,6 @@ def calls(tmp_home, monkeypatch):
     return log
 
 
-def test_say_builds_overlay_request(calls):
-    assert cli.main(["say", "hello", "--color", "#28e678", "--secs", "4"]) == 0
-    m, path, body = calls[-1]
-    assert (m, path) == ("POST", "/v1/overlay")
-    assert body == {"op": "say", "text": "hello", "color": "28e678", "rainbow": 0, "anim": "scroll_left",
-                    "speed": 75, "secs": 4.0}
-
-
-def test_mode_gallery_sends_absolute_paths(calls, tmp_path, monkeypatch):
-    (tmp_path / "a.gif").write_bytes(b"x"); (tmp_path / "b.png").write_bytes(b"x")
-    monkeypatch.chdir(tmp_path)
-    assert cli.main(["mode", "gallery", "a.gif", ".", "--every", "20", "--knockout", "--tempo", "0.6"]) == 0
-    m, path, body = calls[-1]
-    assert (m, path) == ("PUT", "/v1/mode")
-    assert body["kind"] == "gallery" and body["every"] == 20 and body["knockout"] is True and body["tempo"] == 0.6
-    assert body["items"][0] == str(tmp_path / "a.gif")
-    assert all(p.startswith("/") for p in body["items"]) and len(body["items"]) == 3
-
-
 def test_paused_message_and_exit_code(calls, capsys):
     calls.fake.fail = PixowlError("paused", 409)
     assert cli.main(["say", "hi"]) == 1
@@ -56,38 +37,11 @@ def test_unreachable_message_and_exit_code(calls, capsys):
     assert "panel not reachable" in capsys.readouterr().err
 
 
-def test_help_lists_commands(capsys):
-    with pytest.raises(SystemExit) as e:
-        cli.main(["--help"])
-    assert e.value.code == 0
-    out = capsys.readouterr().out
-    assert "setup" in out and "mode" in out and "idle" in out
-
-
-def test_idle_and_clock_style(calls):
-    assert cli.main(["idle", "gallery"]) == 0 and calls[-1] == ("PUT", "/v1/idle", {"kind": "gallery"})
-    assert cli.main(["clock-style", "custom"]) == 0 and calls[-1] == ("PUT", "/v1/clock-style", {"style": "custom"})
-    assert cli.main(["clock-style", "3"]) == 0 and calls[-1][2] == {"style": 3}
-
-
 def test_brightness_variants(calls):
     cli.main(["brightness", "auto"]); assert calls[-1][2] == {"mode": "auto"}
     cli.main(["brightness", "7"]); assert calls[-1][2] == {"level": 7}
 
 
-def test_mode_and_show_allow_long_uploads(tmp_home, tmp_path, monkeypatch):
-    seen = []
-    monkeypatch.setattr(Client, "request", lambda self, m, p, body=None, timeout=20: seen.append((p, timeout)) or
-                        {"ok": True, "applied": True})
-    monkeypatch.setattr(Client, "ensure_service", lambda self, timeout=5: None)
-    (tmp_path / "a.gif").write_bytes(b"x")
-    cli.main(["mode", "gallery", str(tmp_path / "a.gif")])
-    cli.main(["show", str(tmp_path / "a.gif")])
-    t = dict(seen)
-    assert t["/v1/mode"] >= 600 and t["/v1/overlay"] >= 120
-
-
-# ---------------------------------------------------------------- self-documenting help
 def _subparsers(ap):
     import argparse
     for act in ap._actions:
@@ -114,57 +68,6 @@ def _help(capsys, *argv):
     return capsys.readouterr().out
 
 
-def test_help_lists_the_names_you_can_use(capsys):
-    from pixowl.render.effects import EFFECTS
-    out = _help(capsys, "effect")
-    assert all(e in out for e in EFFECTS)
-    out = _help(capsys, "say")
-    assert all(a in out for a in ("scroll_left", "static", "blink", "fade", "snowflake", "scroll_up"))
-    out = _help(capsys, "clock")
-    assert "0-8" in out and "custom" in out
-
-
-def test_help_says_how_to_keep_something_up(capsys):
-    for cmd in ("say", "emoji", "show", "effect", "clock"):
-        out = _help(capsys, cmd)
-        assert "0" in out and "until" in out, cmd
-        assert "example" in out.lower(), cmd
-    assert "--secs 0" in _help(capsys)
-
-
-def test_help_shows_defaults(capsys):
-    out = _help(capsys, "show")
-    assert "default: 10" in out
-
-
-def test_unknown_effect_is_rejected_with_the_list(calls, capsys):
-    with pytest.raises(SystemExit):
-        cli.main(["effect", "lava"])
-    assert "plasma" in capsys.readouterr().err
-    assert calls == []
-
-
-def test_secs_zero_pins_instead_of_timing_out(calls, tmp_path):
-    (tmp_path / "a.gif").write_bytes(b"x")
-    cli.main(["emoji", "🦉", "--secs", "0"])
-    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "emoji", "text": "🦉"})
-    cli.main(["effect", "fire", "--secs", "0"])
-    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "effect", "name": "fire"})
-    cli.main(["show", str(tmp_path / "a.gif"), "--secs", "0", "--knockout"])
-    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "show", "path": str(tmp_path / "a.gif"),
-                                             "knockout": True, "fit": "crop"})
-    cli.main(["say", "hi", "--secs", "0"])
-    m, path, body = calls[-1]
-    assert (m, path, body["kind"], body["text"]) == ("PUT", "/v1/mode", "say", "hi")
-    cli.main(["clock", "--secs", "0", "--style", "3"])
-    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "clock", "style": 3})
-
-
-def test_mode_emoji(calls):
-    cli.main(["mode", "emoji", "🦉"])
-    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "emoji", "text": "🦉"})
-
-
 def test_idle_after(calls, capsys):
     assert cli.main(["idle", "owl", "--after", "5"]) == 0
     assert calls[-1] == ("PUT", "/v1/idle", {"kind": "owl", "after_min": 5.0})
@@ -173,64 +76,6 @@ def test_idle_after(calls, capsys):
     capsys.readouterr()
     cli.main(["idle"])
     assert capsys.readouterr().out.strip() == "falls back to owl after 10 min without add-on activity"
-
-
-def test_mode_owl(calls):
-    cli.main(["mode", "owl"])
-    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "owl"})
-
-
-def test_mode_gallery_with_no_files_asks_for_the_saved_one(calls):
-    assert cli.main(["mode", "gallery"]) == 0
-    m, path, body = calls[-1]
-    assert (m, path, body["kind"], body["items"]) == ("PUT", "/v1/mode", "gallery", [])
-
-
-@pytest.fixture
-def gallery_calls(calls, monkeypatch):
-    real = calls.fake
-
-    def fake(self, method, path, body=None, timeout=20):
-        if path == "/v1/gallery":
-            calls.append((method, path, body))
-            return {"items": [{"slot": 1, "name": "cat.gif"}, {"slot": 4, "name": None}]}
-        return real(self, method, path, body, timeout)
-    monkeypatch.setattr(Client, "request", fake)
-    return calls
-
-
-def test_gallery_lists_slots(gallery_calls, capsys):
-    assert cli.main(["gallery"]) == 0
-    out = capsys.readouterr().out
-    assert " 1  cat.gif" in out and " 4  (unknown file)" in out
-
-
-def test_gallery_remove_add_play(gallery_calls, tmp_path):
-    cli.main(["gallery", "remove", "2", "5"])
-    assert gallery_calls[-1] == ("POST", "/v1/gallery/remove", {"slots": [2, 5]})
-    (tmp_path / "a.gif").write_bytes(b"x")
-    cli.main(["gallery", "add", str(tmp_path / "a.gif"), "--every", "20"])
-    m, path, body = gallery_calls[-1]
-    assert (m, path, body["kind"], body["add"], body["every"]) == ("PUT", "/v1/mode", "gallery", True, 20)
-    cli.main(["gallery", "play"])
-    assert gallery_calls[-1] == ("PUT", "/v1/mode", {"kind": "gallery"})
-
-
-def test_unpin(calls):
-    assert cli.main(["unpin"]) == 0
-    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "auto"})
-
-
-def test_status_says_what_auto_means(calls, capsys):
-    cli.main(["status"])
-    out = capsys.readouterr().out
-    assert "nothing" in out and "add-on screens" in out
-    assert "fallback   owl after 10 min without add-on activity" in out
-
-
-def test_idle_help_talks_about_falling_back(capsys):
-    out = _help(capsys, "idle")
-    assert "falls back" in out and "gallery" in out and "clock" in out
 
 
 def test_busy_panel_is_not_reported_as_paused(calls, capsys):
@@ -247,26 +92,6 @@ def test_service_stop_waits_until_the_old_service_is_gone(tmp_home, monkeypatch)
     monkeypatch.setattr(cli, "_sleep", lambda s: None)
     assert cli.main(["service", "stop"]) == 0
     assert next(answers, "done") == "done", "kept checking until the service was gone"
-
-
-def test_say_fit_draws_the_message_itself(calls):
-    assert cli.main(["say", "HALF OFF RUGS", "--fit", "--color", "ffc800", "--secs", "5"]) == 0
-    m, path, body = calls[-1]
-    assert (m, path) == ("POST", "/v1/overlay")
-    assert body == {"op": "message", "text": "HALF OFF RUGS", "color": "ffc800", "style": "fit", "secs": 5.0}
-
-
-def test_say_fit_with_secs_0_pins_it(calls):
-    assert cli.main(["say", "OPEN", "--fit", "--rainbow", "1", "--secs", "0"]) == 0
-    m, path, body = calls[-1]
-    assert (m, path, body) == ("PUT", "/v1/mode", {"kind": "message", "text": "OPEN", "color": "rainbow",
-                                                    "style": "fit"})
-
-
-def test_web_prints_the_local_link_when_only_this_computer_can_reach_it(tmp_home, capsys):
-    assert cli.main(["web"]) == 0
-    out = capsys.readouterr().out
-    assert "http://127.0.0.1:7695/" in out and "token" in out
 
 
 def test_web_prints_a_link_with_the_key_on_a_network(tmp_home, capsys, monkeypatch):
@@ -305,3 +130,184 @@ def test_status_says_when_the_panel_answered(capsys):
     cli._print_status({"connected": True, "link_checked_at": time.time(), "power": "on",
                        "pinned": {"kind": "auto"}, "idle": "owl", "brightness": 26})
     assert "answered just now" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- showing things stays
+def test_say_emoji_and_clock_stay_until_something_else(calls):
+    assert cli.main(["say", "hello", "--color", "#28e678"]) == 0
+    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "say", "text": "hello", "color": "28e678", "rainbow": 0,
+                                             "anim": "scroll_left", "speed": 75})
+    cli.main(["emoji", "🦉"])
+    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "emoji", "text": "🦉"})
+    cli.main(["clock", "--style", "8"])
+    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "clock", "style": 8})
+
+
+def test_for_shows_it_briefly(calls):
+    cli.main(["say", "hi", "--for", "4"])
+    m, path, body = calls[-1]
+    assert (m, path, body["op"], body["secs"]) == ("POST", "/v1/overlay", "say", 4.0)
+    cli.main(["clock", "--style", "3", "--for", "10"])
+    assert calls[-1] == ("POST", "/v1/overlay", {"op": "clock", "style": 3, "secs": 10.0})
+
+
+def test_say_fit_draws_the_message_itself(calls):
+    assert cli.main(["say", "HALF OFF RUGS", "--fit", "--color", "ffc800", "--for", "5"]) == 0
+    assert calls[-1] == ("POST", "/v1/overlay", {"op": "message", "text": "HALF OFF RUGS", "color": "ffc800",
+                                                 "style": "fit", "secs": 5.0})
+    cli.main(["say", "OPEN", "--fit", "--rainbow", "1"])
+    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "message", "text": "OPEN", "color": "rainbow", "style": "fit"})
+
+
+def test_auto_goes_back_to_normal(calls):
+    assert cli.main(["auto"]) == 0
+    assert calls[-1] == ("PUT", "/v1/mode", {"kind": "auto"})
+
+
+# ---------------------------------------------------------------- the library
+BUILTINS = [{"id": "b-owl", "name": "Owl", "builtin": True}, {"id": "b-clock", "name": "Clock", "builtin": True},
+            {"id": "b-fire", "name": "Fire", "builtin": True}]
+
+
+@pytest.fixture
+def lib(tmp_home, monkeypatch):
+    """A fake service with a library: pictures land in it, a pick is 'shown' at once."""
+    state = {"items": [{"id": "c1", "name": "Cat", "builtin": False, "kind": "picture"},
+                       {"id": "d1", "name": "Dog", "builtin": False, "kind": "picture"},
+                       {"id": "d2", "name": "Doughnut", "builtin": False, "kind": "picture"}] + BUILTINS,
+             "showing": [], "log": []}
+
+    def fake(self, method, path, body=None, timeout=20):
+        state["log"].append((method, path, body))
+        if path == "/v1/library":
+            return {"items": state["items"], "showing": state["showing"], "connected": True}
+        if path == "/v1/library/pictures":
+            item = {"id": f"n{len(state['items'])}", "name": body["name"], "builtin": False, "kind": "picture"}
+            state["items"].insert(0, item)
+            return {"item": item}
+        if path == "/v1/showing":
+            state["showing"] = body["items"]
+        if method == "DELETE":
+            state["items"] = [i for i in state["items"] if path.rsplit("/", 1)[1] != i["id"]]
+        return {"ok": True}
+    monkeypatch.setattr(Client, "request", fake)
+    monkeypatch.setattr(Client, "ensure_service", lambda self, timeout=5: None)
+    return state
+
+
+def _gif(path, colours=((255, 0, 0), (0, 0, 255))):
+    from PIL import Image
+    frames = [Image.new("RGB", (64, 64), c) for c in colours]
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=120, loop=0)
+    return path
+
+
+def test_show_names_takes_turns_and_matches_any_capitals_and_the_start_of_a_name(lib, capsys):
+    assert cli.main(["show", "cat", "FIRE", "doug"]) == 0
+    assert lib["log"][-2] == ("PUT", "/v1/showing", {"items": ["c1", "b-fire", "d2"]})
+    assert "showing" in capsys.readouterr().out
+
+
+def test_an_ambiguous_or_unknown_name_explains(lib, capsys):
+    assert cli.main(["show", "do"]) == 1
+    assert "Dog" in capsys.readouterr().err
+    assert cli.main(["show", "zebra"]) == 1
+    assert "pixowl list" in capsys.readouterr().err
+    assert not [c for c in lib["log"] if c[1] == "/v1/showing"]
+
+
+def test_show_a_file_saves_its_32x32_frames_then_shows_it(lib, tmp_path):
+    import base64, io
+    from PIL import Image
+    assert cli.main(["show", str(_gif(tmp_path / "party.gif")), "--knockout"]) == 0
+    up = [c for c in lib["log"] if c[1] == "/v1/library/pictures"][0][2]
+    assert up["name"] == "party" and up["delays"] == [120, 120]
+    with Image.open(io.BytesIO(base64.b64decode(up["strip_png_b64"]))) as im:
+        assert im.size == (64, 32)                      # two 32x32 frames, not the 64x64 original
+    assert lib["showing"] == [lib["items"][0]["id"]]
+
+
+def test_show_for_takes_one_thing(lib):
+    assert cli.main(["show", "owl", "--for", "10"]) == 0
+    assert lib["log"][-1] == ("POST", "/v1/overlay", {"op": "item", "id": "b-owl", "secs": 10.0})
+    assert cli.main(["show", "cat", "dog", "--for", "10"]) == 1
+
+
+def test_add_saves_a_folder_and_list_marks_what_is_showing(lib, tmp_path, capsys):
+    _gif(tmp_path / "a.gif"); _gif(tmp_path / "b.gif"); (tmp_path / "notes.txt").write_text("x")
+    assert cli.main(["add", str(tmp_path)]) == 0
+    assert [c[2]["name"] for c in lib["log"] if c[1] == "/v1/library/pictures"] == ["a", "b"]
+    assert cli.main(["add", str(tmp_path), "--name", "x"]) == 1      # --name is for one file
+    lib["showing"] = ["c1"]
+    capsys.readouterr()
+    cli.main(["list"])
+    out = capsys.readouterr().out
+    assert "▶ Cat" in out and "  Dog" in out and "fire" in out
+
+
+def test_remove_deletes_saved_things_but_not_builtins(lib, capsys):
+    assert cli.main(["remove", "cat"]) == 0
+    assert ("DELETE", "/v1/library/c1", None) in lib["log"]
+    assert cli.main(["remove", "owl"]) == 1
+    assert "built in" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- driving another pixowl
+def test_parse_link_takes_what_pixowl_web_prints():
+    assert cli.parse_link("http://pixowl.local:7695/#key=abc") == ("http://pixowl.local:7695", "abc")
+    assert cli.parse_link("pixowl.local") == ("http://pixowl.local:7695", "")
+    assert cli.parse_link("192.168.1.20:8000", "k") == ("http://192.168.1.20:8000", "k")
+
+
+def test_connect_sends_display_commands_there_and_local_comes_back(tmp_home, monkeypatch, capsys):
+    seen = []
+
+    def fake(self, method, path, body=None, timeout=20):
+        seen.append((self.base_url, self.token, path))
+        return {"ok": True, "connected": True}
+    monkeypatch.setattr(Client, "request", fake)
+    started = []
+    monkeypatch.setattr(Client, "ensure_service", lambda self, timeout=5: started.append(1))
+    assert cli.main(["connect", "http://pixowl.local:7695/#key=abc"]) == 0
+    cli.main(["say", "hi"])
+    assert seen[-1] == ("http://pixowl.local:7695", "abc", "/v1/mode") and not started
+    assert cli.main(["connect", "--local"]) == 0
+    cli.main(["say", "hi"])
+    assert seen[-1][0] == "http://127.0.0.1:7695" and started
+
+
+def test_connect_saves_nothing_when_the_other_pixowl_does_not_answer(tmp_home, monkeypatch, capsys):
+    def fail(self, *a, **kw):
+        raise PixowlError("pixowl service is not running", 0)
+    monkeypatch.setattr(Client, "request", fail)
+    assert cli.main(["connect", "nowhere.local"]) == 1
+    assert cli._remote() == {}
+
+
+def test_web_on_opens_it_with_a_key_and_restarts_the_service(tmp_home, monkeypatch, capsys):
+    from pixowl import config as cfgmod, servicemgr
+    monkeypatch.setattr(Client, "reachable", lambda self: False)
+    starts = []
+    monkeypatch.setattr(servicemgr, "start", lambda client: starts.append(client))
+    monkeypatch.setattr(cli, "_lan_names", lambda: ["shop-pi.local"])
+    assert cli.main(["web", "on"]) == 0
+    api_cfg = cfgmod.load_config()["api"]
+    assert api_cfg["host"] == "0.0.0.0" and len(api_cfg["token"]) > 16 and starts
+    assert f"http://shop-pi.local:7695/#key={api_cfg['token']}" in capsys.readouterr().out
+    assert cli.main(["web", "off"]) == 0
+    assert cfgmod.load_config()["api"]["host"] == "127.0.0.1"
+    assert "Only this computer" in capsys.readouterr().out
+
+
+def test_help_lists_names_and_says_how_to_show_briefly(capsys):
+    from pixowl.render.effects import EFFECTS
+    out = _help(capsys, "show")
+    assert all(e in out for e in EFFECTS) and "--for" in out
+    for cmd in ("say", "emoji", "show", "clock"):
+        out = _help(capsys, cmd)
+        assert "--for" in out and "example" in out.lower(), cmd
+    out = _help(capsys)
+    for verb in ("show", "add", "list", "remove", "auto", "connect", "web"):
+        assert verb in out
+    for gone in ("mode", "gallery", "unpin", "clock-style", "playlist"):
+        assert f"  {gone} " not in out, gone

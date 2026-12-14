@@ -5,7 +5,7 @@ Order (decided with Braden, "option B"):
   2. a timed overlay (one-off message/emoji/GIF/effect/clock)
   3. the pinned base mode, if any (ordinary add-on layers stay hidden)
   4. auto: the top add-on layer while anything is active or was recently
-  5. idle: owl | clock | gallery (gallery only once it is on the panel)
+  5. idle: owl | clock
 """
 from __future__ import annotations
 
@@ -39,7 +39,6 @@ class ScreenState:
     idle: str = "owl"
     idle_after_s: float = 600
     last_active: float = 0.0
-    gallery_ready: bool = False
 
 
 @dataclass(frozen=True)
@@ -68,9 +67,5 @@ def decide(state: ScreenState, now: float) -> Screen:
     if layers and (any(l.active for l in layers) or now - state.last_active < state.idle_after_s):
         top = _top(layers)
         return Screen("layer", ("layer", top.name, top.key), top)
-    idle = state.idle
-    if idle == "gallery" and not state.gallery_ready:
-        idle = "clock"
-    elif idle not in ("owl", "clock", "gallery"):
-        idle = "owl"
+    idle = state.idle if state.idle in ("owl", "clock") else "owl"
     return Screen("idle", ("idle", idle), idle)

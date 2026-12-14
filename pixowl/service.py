@@ -2,7 +2,7 @@
 
 Callers (the HTTP API, add-ons) change *intent* (pinned mode, overlay, layers, idle choice);
 each tick asks pixowl.screen.decide() what should be on the panel and redraws only when that
-changes. Everything the panel can do on its own (gallery playlist, owl, built-in clock) is
+changes. Everything the panel can do on its own (saved slots taking turns, owl, built-in clock) is
 handed to the panel, so it keeps going when this service or the computer is gone."""
 from __future__ import annotations
 
@@ -10,10 +10,7 @@ import asyncio
 import hashlib
 import json
 import logging
-import random
-import shutil
 import time
-from pathlib import Path
 
 from PIL import Image
 
@@ -24,7 +21,7 @@ from pixowl.render import clockface, effects, gif, message, owl
 from pixowl import protocol
 from pixowl.gallerymap import GalleryMap
 from pixowl.library import Library
-from pixowl.render.gallery import (GALLERY_ENCODER, GALLERY_MAX_SLOTS, OWL_SLOT, VERIFIED_STORAGE_BYTES,
+from pixowl.render.gallery import (GALLERY_ENCODER, GALLERY_MAX_SLOTS, OWL_SLOT,
                                   gallery_gif, item_hash)
 from pixowl.screen import Layer, Overlay, Screen, ScreenState, decide
 
@@ -33,17 +30,14 @@ log = logging.getLogger("pixowl.service")
 LIVE_LEASE_SECS = 10.0     # a live session that sends nothing for this long is ended
 LIVE_MAX_PIXELS = 256      # per request
 BLE_BYTES_PER_S = 6000     # measured 4.5-7 KB/s (DEVICE_NOTES); for "about N s left"
-MODE_KINDS = ("auto", "clock", "gallery", "show", "playlist", "effect", "say", "emoji", "owl", "message",
-              "library")
-OVERLAY_OPS = ("say", "emoji", "show", "effect", "clock", "message")
-IDLE_KINDS = ("owl", "clock", "gallery")
+MODE_KINDS = ("auto", "clock", "effect", "say", "emoji", "owl", "message", "library")
+OVERLAY_OPS = ("say", "emoji", "effect", "clock", "message", "item")
+IDLE_KINDS = ("owl", "clock")
 CONNECT_TIMEOUT = 15
 
 
 def _describe(screen) -> str:
     p = screen.payload
-    if isinstance(p, dict) and p.get("path"):
-        return Path(p["path"]).name
     if isinstance(p, dict) and p.get("kind"):
         return f"the pinned {p['kind']}"
     return f"the {screen.kind} screen"
@@ -76,7 +70,6 @@ class Service:
         self.backoff = 1.0
         self.conn_error = ""
         self.warnings: list[str] = []
-        self.pl_index, self.pl_next = 0, 0.0
         self.idle_since: float | None = None
         self.stopping = False
         self.sending: dict | None = None         # {"done", "total", "eta_s"} while a pick is being sent
@@ -161,8 +154,7 @@ class Service:
         d = self.cfg["display"]
         return ScreenState(pinned=self.cfg.get("pinned") or {"kind": "auto"}, overlay=self.overlay_,
                            layers=dict(self.layers), idle=d.get("idle", "owl"),
-                           idle_after_s=float(d.get("idle_after_min", 10)) * 60, last_active=self.last_active,
-                           gallery_ready=bool(self.gallery.slots()))
+                           idle_after_s=float(d.get("idle_after_min", 10)) * 60, last_active=self.last_active)
 
     def _custom_clock_style(self, params: dict | None = None) -> bool:
         return str((params or {}).get("style", self.cfg["display"]["clock_style"])) == "custom"
@@ -172,8 +164,6 @@ class Service:
         p = screen.payload
         if screen.kind == "pinned" and p.get("kind") == "clock" and self._custom_clock_style(p):
             key += (int(now // 600),)
-        if screen.kind == "pinned" and p.get("kind") == "playlist":
-            key += (self._playlist_item(p, now),)
         if screen.kind == "idle" and p == "clock" and self._custom_clock_style():
             key += (int(now // 600),)
         return key
@@ -259,10 +249,13 @@ class Service:
                                    anim=p.get("anim", "scroll_left"), speed=int(p.get("speed", 75)), bg=p.get("bg"))
         elif op == "emoji":
             await self.device.text(p["text"], anim="static")
-        elif op == "show":
-            data = await asyncio.to_thread(gif.prepare_file, p["path"], fit=p.get("fit") == "fit",
-                                           knockout=bool(p.get("knockout")))
-            await self.device.send_gif(data)
+        elif op == "item":
+            if p["id"] == "b-clock":
+                await self.show_idle("clock")
+            elif p["id"] == "b-owl":
+                await self.show_idle("owl")
+            else:
+                await self.device.send_gif(await asyncio.to_thread(self.library.preview, p["id"]), timeout=120)
         elif op == "message":
             await self.device.send_gif(await asyncio.to_thread(
                 message.message_gif, p["text"], p.get("color", "ffffff"), p.get("style", "fit")))
@@ -281,26 +274,12 @@ class Service:
 
     async def draw_pinned(self, pin: dict) -> None:
         kind = pin["kind"]
-        if kind == "gallery":
-            await self._gallery_apply_pending(pin)
-            await self._gallery_play()
-        elif kind == "playlist":
-            path = self._playlist_item(pin, self.clock())
-            await self.draw("show", {"path": path, "fit": pin.get("fit"), "knockout": pin.get("knockout")})
-        elif kind == "owl":
+        if kind == "owl":
             await self.show_idle("owl")
         elif kind == "library":
             await self._library_play(pin.get("items") or [])
         else:
             await self.draw(kind, pin)
-
-    def _playlist_item(self, pin: dict, now: float) -> str:
-        items = pin.get("items") or []
-        if now >= self.pl_next:
-            if self.pl_next:
-                self.pl_index += 1
-            self.pl_next = now + float(pin.get("every", 30))
-        return items[self.pl_index % len(items)]
 
     async def custom_clock(self) -> None:
         await self.device.send_gif(await asyncio.to_thread(clockface.clock_gif, self.clock() + 2.0), timeout=30)
@@ -323,109 +302,20 @@ class Service:
         if kind == "owl":
             await self.ensure_owl()
             await self.device.play_slots([OWL_SLOT])
-        elif kind == "gallery":
-            await self._gallery_play()
         elif self._custom_clock_style():
             await self.custom_clock()
         else:
             await self.builtin_clock()
 
-    # ------------------------------------------------------------------ gallery (saved on the panel)
+    # ------------------------------------------------------------------ the panel's slots (a cache for the library)
     @property
     def gallery(self) -> GalleryMap:
         return GalleryMap(self.state)
-
-    def gallery_list(self) -> list[dict]:
-        """[{"slot": 1, "name": "cat.gif"}, ...]; name is None for images saved by an older pixowl."""
-        return self.gallery.listing()
 
     def _gallery_opts(self, op: dict) -> list:
         max_kb = int(self.cfg["gallery"].get("max_kb", 300))
         return [float(op.get("every", 30)), op.get("fit", "crop"), bool(op.get("knockout")),
                 GALLERY_ENCODER, max_kb, float(op.get("tempo", 1.0))]
-
-    async def _gallery_upload(self, slot: int, path: str, name: str | None, opts: list, h: str) -> None:
-        data, secs = await asyncio.to_thread(gallery_gif, path, opts[0], opts[1] == "fit", opts[2],
-                                             max_bytes=opts[4] * 1024, tempo=opts[5])
-        await self.device.send_gif(data, slot=slot, timeout=180)
-        self.gallery.put(slot, h, name, len(data))
-        cfgmod.save_state(self.state)
-        log.info("gallery slot %d ← %s (%d B, %.0f s)", slot, name, len(data), secs)
-
-    async def _gallery_apply_pending(self, pin: dict) -> None:
-        """Run an upload the pinned gallery still owes the panel. It is saved with the pin, so an
-        upload cut short (panel dropped, computer slept) carries on at the next draw."""
-        op = pin.get("pending")
-        if op is None and pin.get("items"):          # pinned by an older pixowl: same as a replace
-            op = {"op": "replace", "items": pin["items"],
-                  "names": [Path(p).name.split("-", 1)[-1] for p in pin["items"]],
-                  **{k: pin[k] for k in ("every", "fit", "knockout", "tempo") if k in pin}}
-        if not op:
-            return
-        opts = self._gallery_opts(op)
-        g = self.gallery
-        if op["op"] == "replace":                    # slots 1..n become exactly these; same content stays
-            items = [(p, n) for p, n in zip(op["items"], op["names"]) if Path(p).exists()]
-            for slot, (path, name) in enumerate(items, 1):
-                h = item_hash(path, opts)
-                if g.hash(slot) != h:
-                    await self._gallery_upload(slot, path, name, opts, h)
-                elif g.name(slot) is None:               # same image, now we know its name
-                    g.put(slot, h, name, g.size(slot))
-            for slot in [s for s in g.slots() if s > len(items)]:
-                await self.device.delete_slot(slot)
-                g.drop(slot)
-                cfgmod.save_state(self.state)
-        else:                                        # add: one at a time, crossing each off as it lands
-            while op["items"]:
-                path, name = op["items"][0], op["names"][0]
-                if Path(path).exists():
-                    free = g.free_slots(1)
-                    if not free:
-                        raise ValueError(f"gallery is full ({GALLERY_MAX_SLOTS} images)")
-                    await self._gallery_upload(free[0], path, name, opts, item_hash(path, opts))
-                op["items"], op["names"] = op["items"][1:], op["names"][1:]
-                cfgmod.save_config(self.cfg)
-        pin.pop("pending", None)
-        for k in ("items", "every", "fit", "knockout", "tempo"):
-            pin.pop(k, None)
-        cfgmod.save_config(self.cfg)
-        self.warnings = [w for w in self.warnings if "verified" not in w]
-        if g.total_bytes() > VERIFIED_STORAGE_BYTES:
-            self.warnings.append(f"gallery is {g.total_bytes() / 1e6:.1f} MB; "
-                                 "only 3.5 MB of panel storage has been verified")
-
-    async def _gallery_play(self) -> None:
-        slots = self.gallery.slots()
-        if slots:
-            await self.device.play_slots(slots)    # an explicit list: never "show an empty slot"
-
-    def _gallery_showing(self) -> bool:
-        s = self.screen
-        return bool(s and ((s.kind == "pinned" and s.payload.get("kind") == "gallery")
-                           or (s.kind == "idle" and s.payload == "gallery")))
-
-    async def gallery_remove(self, slots: list[int]) -> None:
-        """Delete saved images by slot. The others stay where they are; nothing is re-uploaded."""
-        self._check_paused()
-        have = set(self.gallery.slots())
-        missing = [s for s in slots if s not in have]
-        if missing:
-            raise ValueError(f"slot {', '.join(map(str, missing))} isn't in the gallery "
-                             f"(it has {', '.join(map(str, sorted(have))) or 'nothing'}); see pixowl gallery")
-        async with self._draw:
-            await self._connect_now()
-            for s in slots:
-                await self.device.delete_slot(s)
-                self.gallery.drop(s)
-                cfgmod.save_state(self.state)
-            if not self.gallery.slots():
-                if (self.cfg.get("pinned") or {}).get("kind") == "gallery":
-                    self.cfg["pinned"] = {"kind": "auto"}
-                    cfgmod.save_config(self.cfg)
-                self.last_key = None
-            elif self._gallery_showing():
-                await self._gallery_play()
 
     # ------------------------------------------------------------------ library (the web app's saved things)
     @property
@@ -594,8 +484,8 @@ class Service:
         self._check_paused()
         if op not in OVERLAY_OPS:
             raise ValueError(f"op must be one of {', '.join(OVERLAY_OPS)}")
-        if op == "show":
-            gif.validate_image(params["path"])
+        if op == "item":
+            params = {"id": self._check_pick([params.get("id")])[0]}
         if op == "effect" and params.get("name") not in effects.EFFECTS:
             raise ValueError(f"effect must be one of {', '.join(effects.EFFECTS)}")
         if op == "message":
@@ -609,34 +499,6 @@ class Service:
             if screen.kind == "overlay":
                 await self.apply(screen)
                 self.screen, self.last_key = screen, self._key(screen, now)
-
-    def _gallery_mode(self, mode: dict) -> dict:
-        """mode gallery            → play what's saved on the panel
-        mode gallery FILES      → the gallery becomes exactly FILES
-        mode gallery FILES add  → FILES go into free slots; the rest stay as they are"""
-        items = list(mode.get("items") or [])
-        add = bool(mode.get("add"))
-        if not items:
-            if add:
-                raise ValueError("gallery: no image files given to add")
-            if not self.gallery.slots():
-                raise ValueError("no gallery saved on the panel yet; give it some images: "
-                                 "pixowl mode gallery FILES/FOLDERS")
-            return {"kind": "gallery"}
-        room = len(self.gallery.free_slots(GALLERY_MAX_SLOTS)) if add else GALLERY_MAX_SLOTS
-        if len(items) > room:
-            raise ValueError(f"gallery: room for {room} more (got {len(items)}); "
-                             "remove some with pixowl gallery remove SLOT" if add else
-                             f"gallery: at most {GALLERY_MAX_SLOTS} items (got {len(items)})")
-        for p in items:
-            gif.validate_image(p)
-        if mode.get("shuffle"):
-            random.shuffle(items)
-        op = {"op": "add" if add else "replace", "items": self._copy_in("gallery", items),
-              "names": [Path(p).name for p in items], "every": max(5.0, float(mode.get("every") or 30)),
-              "fit": mode.get("fit") or "crop", "knockout": bool(mode.get("knockout")),
-              "tempo": float(mode.get("tempo") or 1.0)}
-        return {"kind": "gallery", "pending": op}
 
     # ------------------------------------------------------------------ live drawing
     async def live_start(self, owner: str) -> None:
@@ -694,17 +556,6 @@ class Service:
         except DeviceError:
             pass
 
-    def _copy_in(self, kind: str, files: list[str]) -> list[str]:
-        d = paths.pinned_dir() / f"{kind}-{int(self.clock() * 1000)}"
-        d.mkdir(parents=True, exist_ok=True)
-        out = []
-        for i, src in enumerate(files):
-            dst = d / f"{i:03d}-{Path(src).name}"
-            if Path(src).resolve() != dst.resolve():
-                shutil.copy2(src, dst)
-            out.append(str(dst))
-        return out
-
     async def set_mode(self, mode: dict) -> bool:
         """Validate, store and (if the panel is reachable) apply a pinned mode.
         Returns False when it was saved but the panel is unreachable (applied on reconnect)."""
@@ -713,32 +564,9 @@ class Service:
         kind = mode.get("kind", "auto")
         if kind not in MODE_KINDS:
             raise ValueError(f"mode must be one of {', '.join(MODE_KINDS)}")
-        if kind == "gallery":
-            mode = self._gallery_mode(mode)
-        elif kind == "playlist":
-            items = list(mode.get("items") or [])
-            if mode.pop("add", False):
-                cur = self.cfg.get("pinned") or {}
-                if cur.get("kind") == kind:
-                    items = [p for p in cur.get("items", []) if Path(p).exists()] + items
-                    for k in ("every", "fit", "knockout", "tempo"):
-                        mode.setdefault(k, cur.get(k))
-            if not items:
-                raise ValueError(f"{kind}: no image files given")
-            for p in items:
-                gif.validate_image(p)
-            if mode.pop("shuffle", False):
-                random.shuffle(items)
-            mode["items"] = self._copy_in(kind, items)
-            mode["every"] = max(5.0, float(mode.get("every") or 30))
-            mode["fit"] = mode.get("fit") or "crop"
-            mode["knockout"] = bool(mode.get("knockout"))
-            mode["tempo"] = float(mode.get("tempo") or 1.0)
-            self.pl_index, self.pl_next = 0, 0.0
-        elif kind == "show":
-            gif.validate_image(mode["path"])
-            mode["path"] = self._copy_in("show", [mode["path"]])[0]
-        elif kind == "effect" and mode.get("name") not in effects.EFFECTS:
+        if kind == "clock" and "style" in mode:     # the face you pin becomes the face everywhere
+            self.set_clock_style(mode.pop("style"))
+        if kind == "effect" and mode.get("name") not in effects.EFFECTS:
             raise ValueError(f"effect must be one of {', '.join(effects.EFFECTS)}")
         elif kind == "message":
             message.validate(mode.get("text"), mode.get("color", "ffffff"), mode.get("style", "fit"))
@@ -764,7 +592,7 @@ class Service:
     def set_idle(self, kind: str | None = None, after_min: float | None = None) -> None:
         """Choose the idle screen and/or how many minutes after the last activity it takes over."""
         if kind is None and after_min is None:
-            raise ValueError("give an idle screen (owl, clock, gallery) and/or after_min")
+            raise ValueError("give an idle screen (owl, clock) and/or after_min")
         if kind is not None and kind not in IDLE_KINDS:
             raise ValueError(f"idle must be one of {', '.join(IDLE_KINDS)}")
         if after_min is not None:
@@ -861,9 +689,9 @@ class Service:
         try:
             if pin.get("kind") == "clock" and self._custom_clock_style(pin):
                 await self.builtin_clock()
-            elif pin.get("kind") in ("auto", "playlist"):
-                idle = decide(ScreenState(pinned={"kind": "auto"}, overlay=None, idle=self.cfg["display"]["idle"],
-                                          gallery_ready=bool(self.gallery.slots())), 0).payload
+            elif pin.get("kind") == "auto":
+                idle = decide(ScreenState(pinned={"kind": "auto"}, overlay=None, idle=self.cfg["display"]["idle"]),
+                              0).payload
                 if idle == "clock":
                     await self.builtin_clock()
                 else:
@@ -935,7 +763,6 @@ class Service:
                        for a in self.addons},
             "addon_errors": {k: v for k, v in self.addon_errors.items()
                              if k not in {a.name for a in self.addons}},
-            "gallery_count": len(self.gallery.slots()),
         }
 
     def write_status(self) -> None:

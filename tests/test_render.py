@@ -165,6 +165,7 @@ def test_picture_clock_keeps_a_one_pixel_border_around_the_picture_and_the_time(
         edge = [img.getpixel((x, y)) for x in range(32) for y in range(32) if x in (0, 31) or y in (0, 31)]
         assert set(edge) == {clockface.PIC_BG}
         assert {img.getpixel((18, y)) for y in range(32)} == {clockface.PIC_BG}   # picture and time never touch
+        assert {img.getpixel((30, y)) for y in range(32)} == {clockface.PIC_BG}   # time sits 1px in from the border
         for x0, x1 in ((0, 18), (19, 32)):                          # no date; both centred top to bottom
             rows = [y for y in range(32) if any(img.getpixel((x, y)) != clockface.PIC_BG for x in range(x0, x1))]
             assert abs(rows[0] - (31 - rows[-1])) <= 1

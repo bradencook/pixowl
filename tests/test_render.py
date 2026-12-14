@@ -166,3 +166,20 @@ def test_picture_clock_keeps_a_one_pixel_border_around_the_picture_and_the_time(
         for x0, x1 in ((0, 18), (19, 32)):                          # no date; both centred top to bottom
             rows = [y for y in range(32) if any(img.getpixel((x, y)) != clockface.PIC_BG for x in range(x0, x1))]
             assert abs(rows[0] - (31 - rows[-1])) <= 1
+
+
+def test_picture_clock_keeps_white_inside_the_drawing_and_turns_the_outside_sky():
+    import time as _t
+    from PIL import Image
+    from pixowl.render import clockface
+    pic = Image.new("RGB", (32, 32), (255, 255, 255))
+    for i in range(10, 21):                                          # a dark square ring with white inside
+        for a, b in ((i, 10), (i, 20), (10, i), (20, i)):
+            pic.putpixel((a, b), (0, 0, 0))
+    img = clockface.FACES["picture"](_t.mktime((2026, 12, 14, 10, 48, 0, 0, 0, -1)), pic)
+    assert clockface.PIC_BG[2] > clockface.PIC_BG[0]                 # sky blue
+    assert img.getpixel((0, 0)) == clockface.PIC_BG
+    ring = [(x, y) for x in range(32) for y in range(32) if img.getpixel((x, y)) == (0, 0, 0)]
+    cx = (min(x for x, _ in ring) + max(x for x, _ in ring)) // 2
+    cy = (min(y for _, y in ring) + max(y for _, y in ring)) // 2
+    assert img.getpixel((cx, cy)) == (255, 255, 255)

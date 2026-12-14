@@ -32,34 +32,55 @@ def clock_frame(t: float, picture: Image.Image | None = None) -> Image.Image:
     return img
 
 
-PIC_BG = (232, 222, 196)                         # light, a little warm
-PIC_BG_NIGHT = (96, 90, 78)
+PIC_BG = (110, 185, 240)                        # sky blue
+PIC_BG_NIGHT = (40, 70, 95)
 PIC_TIME = (210, 20, 20)                        # red digits
 PIC_BOX = (1, 1, 18, 31)                        # where the picture goes: left side, 1px border
 
 
+def _outside(pic: Image.Image, bg) -> set:
+    """Pixels joined to the picture's edge through background-coloured pixels: what's around the
+    drawing, as opposed to the same colour enclosed inside it."""
+    differs = lambda c: sum(abs(x - y) for x, y in zip(c, bg)) > 60
+    w, h = pic.size
+    todo = [(x, y) for x in range(w) for y in (0, h - 1)] + [(x, y) for x in (0, w - 1) for y in range(h)]
+    seen: set = set()
+    while todo:
+        x, y = todo.pop()
+        if (x, y) in seen or not (0 <= x < w and 0 <= y < h) or differs(pic.getpixel((x, y))):
+            continue
+        seen.add((x, y))
+        todo += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+    return seen
+
+
 def _place_picture(img: Image.Image, pic: Image.Image, night: bool) -> None:
-    """Crop the picture to what's drawn (its corner colour is its background) and put it bottom-centre
-    in PIC_BOX, pixel for pixel when it fits. Its background and white areas take the face's background."""
+    """Put the picture's drawing centred in PIC_BOX, pixel for pixel when it fits. Its background
+    (the corner colour, wherever it reaches from the edge) becomes the sky; the same colour enclosed
+    inside the drawing is kept."""
     pic = pic.convert("RGB")
     corners = [pic.getpixel(c) for c in ((0, 0), (pic.width - 1, 0), (0, pic.height - 1), (pic.width - 1, pic.height - 1))]
     bg = max(set(corners), key=corners.count)
-    differs = lambda c: sum(abs(x - y) for x, y in zip(c, bg)) > 60
-    pts = [(x, y) for y in range(pic.height) for x in range(pic.width) if differs(pic.getpixel((x, y)))]
+    outside = _outside(pic, bg)
+    pts = [(x, y) for y in range(pic.height) for x in range(pic.width) if (x, y) not in outside]
     if not pts:
         return
-    pic = pic.crop((min(x for x, _ in pts), min(y for _, y in pts), max(x for x, _ in pts) + 1, max(y for _, y in pts) + 1))
+    box = (min(x for x, _ in pts), min(y for _, y in pts), max(x for x, _ in pts) + 1, max(y for _, y in pts) + 1)
+    mask = Image.new("L", pic.size, 0)
+    for xy in pts:
+        mask.putpixel(xy, 255)
+    pic, mask = pic.crop(box), mask.crop(box)
     bw, bh = PIC_BOX[2] - PIC_BOX[0], PIC_BOX[3] - PIC_BOX[1]
     if pic.width > bw or pic.height > bh:
         k = min(bw / pic.width, bh / pic.height)
-        pic = pic.resize((max(1, round(pic.width * k)), max(1, round(pic.height * k))), Image.Resampling.LANCZOS)
+        size = (max(1, round(pic.width * k)), max(1, round(pic.height * k)))
+        pic, mask = pic.resize(size, Image.Resampling.LANCZOS), mask.resize(size, Image.Resampling.NEAREST)
     ox, oy = PIC_BOX[0] + (bw - pic.width) // 2, PIC_BOX[1] + (bh - pic.height) // 2
     for y in range(pic.height):
         for x in range(pic.width):
-            c = pic.getpixel((x, y))
-            if not differs(c) or min(c) > 200:
-                continue
-            img.putpixel((ox + x, oy + y), tuple(v // 2 for v in c) if night else c)
+            if mask.getpixel((x, y)):
+                c = pic.getpixel((x, y))
+                img.putpixel((ox + x, oy + y), tuple(v // 2 for v in c) if night else c)
 
 
 def picture_frame(t: float, picture: Image.Image | None = None) -> Image.Image:

@@ -18,7 +18,7 @@ unless marked *unverified*. Dates: Dec 2026.
 | What | Bytes / call | Notes |
 |---|---|---|
 | Show image/GIF | `send_image` / raw plan `_build_send_plan(data, True, save_slot=n)` | slot 0 = live, 1..N = saved. Uploading a slot displays it immediately. |
-| **Playlist** | `08 80 <count u16 LE> <slot> <slot> …` (len = 6 + count) | Device cycles those saved slots by itself, each held for its GIF's full play time. Survives disconnect and unplug/replug. pypixelcolor's `show_slot(n)` is this with one slot. |
+| **Playlist** | `08 80 <count u16 LE> <slot> <slot> …` (len = 6 + count) | Device cycles those saved slots by itself, each held for its GIF's full play time. Survives disconnect, but **not** unplug/replug (see "Power-up"). pypixelcolor's `show_slot(n)` is this with one slot. |
 | Delete slot | `07 00 02 01 01 00 <n>` | |
 | Clock | `0B 00 06 01 style h24 show_date YY MM DD DOW` | styles 0–8 built in; device keeps time itself |
 | Text | `send_text` | colours, rainbow 1–9, animations |
@@ -56,7 +56,19 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
   slot 1 and slot 30 and never showed slots 2–7, which held other images. So the gallery can
   keep gaps: removing an image deletes its slot and replays the rest, with no re-uploads.
 - **Built-in clock mode is stored on the panel.** Set it once and it stays through reconnects;
-  a power cycle returns the panel to its saved playlist.
+  a power cycle drops it (see "Power-up" below).
+- **Power-up (verified 2026-12-18, retracts "a power cycle returns the panel to its saved
+  playlist"):** after unplug/replug the panel plays **every saved slot in turn**, whatever
+  playlist was last sent, until a controller connects. Tested twice on the Pi: `playlist [30]`
+  then a live slot-0 clock GIF, and later `playlist [30]` alone; both times the replugged
+  panel cycled all saved slots, then showed the Bluetooth logo when pixowl connected, then the
+  owl pixowl sent. No setting to change this is known. So **what the panel shows on its own
+  after a power cut is decided only by which slots hold something**: keep a slot only if it's
+  fine to show at power-up.
+- **Seen 2026-12-18:** while pixowl's 30-minute live clock GIF was playing, `playlist [30]`
+  (logged as sent) did not change the screen; the clock stayed. Fits the theory below that the
+  panel finishes the current GIF before acting on a mode change; a 30-minute GIF makes that wait
+  30 minutes. *Unverified* whether it would have switched at the end.
 - **Unexplained, under watch:** in quick command sequences (clock mode → playlist within
   ~6 s, or playlist A → playlist B within ~12 s) the panel sometimes ended on the built-in
   clock, and once a clock command never showed at all. Best theory: the panel finishes the
@@ -111,7 +123,7 @@ to a built-in face before disconnecting for good.
   session. The panel can't report its power state or what it shows (device info is only type and
   size), so after a drop pixowl marks both unknown, forgets `off`, and re-sends nothing; it
   reconnects only for the next new screen or command. An unplugged panel comes back on, playing
-  its saved playlist (see "Built-in clock mode" above).
+  every saved slot (see "Power-up" above).
 - A launchd user agent (`pixowl service install`) can use Bluetooth: verified 2026-12-07,
   service started by `launchctl kickstart` connected to the panel.
 - BLE permission belongs to the app that starts the service (the terminal, or launchd for a login service — see the hardware checklist).

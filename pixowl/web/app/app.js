@@ -245,7 +245,7 @@ function PanelCard({ lib, act }) {
   </div></div>`;
 }
 
-function Home({ lib, act, go }) {
+function Home({ lib, act, go, say }) {
   return html`<div class="space-y-4">
     <${NowCard} lib=${lib} />
     <div class="grid grid-cols-1 gap-2">

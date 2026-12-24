@@ -1,7 +1,8 @@
 # pixowl CLI reference
 
-Every command talks to the pixowl service on `127.0.0.1:7695` and starts it if it isn't
-running, unless `pixowl connect` points it at a pixowl on another computer. Colours are hex
+Every command talks to the pixowl service on this computer (`127.0.0.1:7695`, or the port in
+config.toml) and starts it if it isn't running, unless `pixowl connect` points it at a pixowl on
+another computer. Colours are hex
 without `#` (`ff8800`).
 
 ## Getting connected
@@ -9,9 +10,9 @@ without `#` (`ff8800`).
 | Command | What it does |
 |---|---|
 | `pixowl setup` | Scan for panels (`LED_BLE_…`), pick one, save it, restart the service, say hello. Run it on the computer next to the panel. |
-| `pixowl status [--json]` | Connected or not, what's on screen, the fallback screen, brightness, add-ons, warnings. It asks the panel whether the link works right now (without connecting). After the Bluetooth link drops, it says when, and that what's on screen is unknown until pixowl sends something new. |
-| `pixowl connect LINK [--key K]` | Send display commands to pixowl on another computer (say a Raspberry Pi). LINK is what `pixowl web` prints over there (`http://pixowl.local/#key=…`). Like a browser, an address with no port means port 80. It checks the link answers before saving it. With no LINK, says where commands go; `--local` goes back to this computer. `setup`, `service`, `web on/off` and add-on commands always act on this computer. |
-| `pixowl web [on\|off]` | Print the web app's link. `on` opens it to phones on your Wi-Fi: it sets `[api] host = "0.0.0.0"`, makes a key if there's none, restarts the service and prints the link with `#key=…` (the browser remembers it). `off`: this computer only. |
+| `pixowl status [--json]` | Connected or not, what's on screen, the fallback screen, brightness, add-ons, warnings. It asks the panel whether the link works right now (without connecting). After the Bluetooth link drops, it says when, and that what's on screen is unknown; pixowl keeps trying to reconnect (every minute at most) and redraws the current screen when the panel is back. |
+| `pixowl connect LINK` | Send display commands to pixowl on another computer (say a Raspberry Pi). LINK is what `pixowl web` prints over there (`pixowl.local`, or `http://192.168.1.20:7695`); run `pixowl web on` there first. Like a browser, an address with no port means port 80. It checks the link answers before saving it. With no LINK, says where commands go; `--local` goes back to this computer. `setup`, `service`, `web on/off` and add-on commands always act on this computer. |
+| `pixowl web [on\|off]` | Print the web app's link. `on` opens it to phones and computers on your Wi-Fi: it sets `[api] host = "0.0.0.0"`, restarts the service and prints the links. `off`: this computer only. There is no password: while it's on, anyone on the network can change the panel. |
 
 ## Showing things
 
@@ -21,7 +22,7 @@ needs you) still break through. Every command explains its options: `pixowl COMM
 
 | Command | Notes |
 |---|---|
-| `pixowl show THING… [--fit] [--knockout] [--for S]` | THING is something saved (`pixowl list`), a built-in (`owl`, `clock`, `plasma`, `fire`, `matrix`, `starfield`, `confetti`, `life`, `spark`), or a picture, GIF or folder. Pictures are saved first (as 32x32 frames, made on this computer, so it works the same against a Pi); the same picture again isn't saved twice. Several things take turns, up to 29, saved in the panel's slots so it keeps rotating on its own; pixowl manages the slots. Names match any capitals, and the start of a name is enough when only one thing starts that way. `--for` takes one thing. `--fit` letterboxes instead of cropping; `--knockout` blacks out a solid background. |
+| `pixowl show THING… [--fit] [--knockout] [--for S]` | THING is something saved (`pixowl list`), a built-in (`owl`, `clock`, `plasma`, `fire`, `matrix`, `starfield`, `confetti`, `life`, `spark`), or a picture, GIF or folder. Pictures are saved first (as 32x32 frames, made on this computer, so it works the same against a Pi); the same picture again isn't saved twice. Several things take turns (about 30 s each), up to 29, saved in the panel's slots so it keeps rotating on its own; pixowl manages the slots. With many animations the turns get shorter (the panel's playlist is kept to 30 entries). Names match any capitals, and the start of a name is enough when only one thing starts that way. `--for` takes one thing. `--fit` letterboxes instead of cropping; `--knockout` blacks out a solid background. |
 | `pixowl say TEXT [--color HEX] [--rainbow 1-9] [--anim A] [--speed N] [--bg HEX] [--for S]` | `--anim`: `scroll_left`, `static`, `blink`, `fade`, `snowflake`, `scroll_up`. |
 | `pixowl say TEXT --fit [--color HEX] [--rainbow N] [--for S]` | pixowl draws it to sit still: the biggest of three fonts whose word-wrapped lines fit (4 letters × 3 lines, 5 × 4, or 8 × 5), centred, in capitals. Scrolls if it can't fit. At most 40 characters; any `--rainbow` means rainbow letters. Same drawing as the web app's preview. |
 | `pixowl emoji E [--for S]` | One emoji, drawn by the panel. |
@@ -75,7 +76,7 @@ With no add-on screens (no sessions, or the add-on not installed), auto mode goe
 you. To hand-edit it, run `pixowl service stop` first; otherwise the running service may save
 over your edits on its next setting change. If the file has a syntax error, pixowl refuses to
 save anything until it's fixed, so your settings are never wiped. State (saved things, panel slots, status) lives in
-`~/.local/state/pixowl/`. `pixowl connect` keeps the other computer's link in
+`~/.local/state/pixowl/`. `pixowl connect` keeps the other computer's address in
 `~/.config/pixowl/remote.json`.
 
 ```toml
@@ -85,7 +86,7 @@ address = "…"                 # set by pixowl setup
 [api]
 host = "127.0.0.1"
 port = 7695
-token = ""                    # required before host can be anything but loopback
+                              # host = "0.0.0.0" (pixowl web on) opens it to your network; no password
 
 [display]
 brightness = 20

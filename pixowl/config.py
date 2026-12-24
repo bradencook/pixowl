@@ -11,7 +11,7 @@ from pixowl import paths
 
 DEFAULTS: dict = {
     "device": {"address": "", "name": ""},
-    "api": {"host": "127.0.0.1", "port": 7695, "token": ""},
+    "api": {"host": "127.0.0.1", "port": 7695},
     "display": {
         "brightness": 20,
         "brightness_mode": "manual",
@@ -53,7 +53,9 @@ def load_config(path: Path | None = None) -> dict:
         cfg = copy.deepcopy(DEFAULTS)
         cfg["_error"] = f"{path}: {e}"
         return cfg
-    return _merge(DEFAULTS, user)
+    cfg = _merge(DEFAULTS, user)
+    cfg["api"].pop("token", None)        # older pixowl had an API key; there is none now
+    return cfg
 
 
 def _public(d):
@@ -64,7 +66,7 @@ def _public(d):
 
 def save_config(cfg: dict, path: Path | None = None) -> None:
     """Write the config. Refuses while the file on disk is broken: `cfg` is then only defaults,
-    and writing it would silently wipe the user's settings (address, token, ...)."""
+    and writing it would silently wipe the user's settings (address, brightness, ...)."""
     if cfg.get("_error"):
         raise ValueError(f"config.toml has an error; fix it first (nothing was saved): {cfg['_error']}")
     _atomic_write(path or paths.config_path(), tomli_w.dumps(_public(cfg)).encode())

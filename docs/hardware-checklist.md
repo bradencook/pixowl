@@ -9,8 +9,9 @@ panel and pixowl version in the PR, and add anything new you learn to
 2. **Say:** `pixowl say "hello" --color ff8800 --for 6` scrolls, then the previous screen returns.
 3. **Taking turns:** `pixowl show <folder of 7 images, some animated>` uploads all 7 and
    rotates through every item, animated ones included. Run it again unchanged: nothing re-uploads.
-4. **Survives unplug:** while they take turns, stop the service, unplug the panel, plug it
-   back in. It rotates the same 7 items with no computer involved.
+4. **Comes back after unplug:** while they take turns, unplug the panel and plug it back in.
+   It plays every saved slot at first; within about a minute pixowl reconnects (one Bluetooth
+   logo) and it rotates the same 7 items again, with nothing re-uploaded.
 5. **Custom clock:** `pixowl clock --style custom` shows the right time; it still shows the right
    time 15 minutes later (re-send every 10 min).
 6. **Idle owl:** `pixowl auto`, `pixowl idle owl`, wait `idle_after_min`: the owl turns

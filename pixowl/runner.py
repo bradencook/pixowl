@@ -32,7 +32,7 @@ async def _main(cfg: dict) -> None:
     svc.addon_errors.update(errors)
     stop_on_signals(asyncio.get_running_loop(), svc)
     await addons.start_addons(svc)
-    runner = await api.serve(svc, cfg["api"]["host"], int(cfg["api"]["port"]), cfg["api"].get("token", ""))
+    runner = await api.serve(svc, cfg["api"]["host"], int(cfg["api"]["port"]))
     logging.getLogger("pixowl").info("listening on %s:%s", cfg["api"]["host"], cfg["api"]["port"])
     try:
         await svc.run()

@@ -44,6 +44,8 @@ class BleDevice:
     def __init__(self, address: str, connect_timeout: float = 20):
         self.address, self.connect_timeout = address, connect_timeout
         self.client = None
+        self.fast = True                 # send GIF data without waiting for a reply to every chunk
+        self._no_reply = False           # true only while such a send is running
 
     @property
     def connected(self) -> bool:
@@ -101,7 +103,31 @@ class BleDevice:
             except Exception:
                 pass
             raise DeviceError(f"panel not reachable ({type(e).__name__})") from e
+        self._wrap_writes(client)
         return client
+
+    def _wrap_writes(self, client) -> None:
+        """pypixelcolor asks the panel to reply to every 244-byte write. For GIF data that is
+        wasted time: the panel already ACKs each 12 KB block and checks a CRC over the whole
+        file. While `_no_reply` is set, writes go out without that per-chunk reply (as the
+        phone app does); measured 4.7 → 7.1 KB/s on a Pi Zero 2 W (DEVICE_NOTES "Transport")."""
+        bleak = getattr(getattr(client, "_session", None), "_client", None)
+        write = getattr(bleak, "write_gatt_char", None)
+        if write is None:
+            return
+
+        async def write_gatt_char(char, data, response=True, **kw):
+            return await write(char, data, response=response and not self._no_reply, **kw)
+        bleak.write_gatt_char = write_gatt_char
+
+    def _can_skip_replies(self) -> bool:
+        from pypixelcolor.lib.constants import WRITE_UUID
+        bleak = getattr(getattr(self.client, "_session", None), "_client", None)
+        for service in getattr(bleak, "services", None) or []:
+            for char in service.characteristics:
+                if str(char.uuid).lower() == WRITE_UUID:
+                    return "write-without-response" in char.properties
+        return False
 
     async def disconnect(self) -> None:
         c, self.client = self.client, None
@@ -174,7 +200,24 @@ class BleDevice:
 
     async def send_gif(self, data: bytes, slot: int = 0, timeout: float = 30) -> None:
         from pypixelcolor.commands.send_image import _build_send_plan
-        await self._run(lambda: _build_send_plan(data, True, plan_name="raw_gif", save_slot=slot), timeout)
+
+        def plan():
+            return _build_send_plan(data, True, plan_name="raw_gif", save_slot=slot)
+        if not (self.fast and self.client and self._can_skip_replies()):
+            return await self._run(plan, timeout)
+        self._no_reply = True
+        try:
+            return await self._run(plan, timeout)
+        except DeviceError as e:
+            failed = e
+        finally:
+            self._no_reply = False
+        # The fast way failed. If the plain way works on a fresh link, the fast way is the
+        # problem on this computer: stop using it. If not, the panel is simply gone.
+        await self.connect()
+        await self._run(plan, timeout)
+        self.fast = False
+        log.warning("sending without per-chunk replies failed (%s); using replies from now on", failed)
 
     async def play_slots(self, slots: Sequence[int]) -> None:
         await self.send_raw(protocol.playlist(slots))

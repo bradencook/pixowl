@@ -42,16 +42,27 @@ async def test_unreachable_returns_503(aiohttp_client, svc):
     assert r.status == 503 and (await r.json())["error"] == "panel not reachable"
 
 
-async def test_token_required_when_set(aiohttp_client, svc):
-    c = await aiohttp_client(api.create_app(svc, token="s3cret"))
-    assert (await c.get("/v1/status")).status == 401
-    r = await c.get("/v1/status", headers={"Authorization": "Bearer s3cret"})
-    assert r.status == 200
+async def test_there_is_no_key_and_an_old_one_is_ignored(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
+    assert (await c.get("/v1/status")).status == 200
+    assert (await c.get("/v1/status", headers={"Authorization": "Bearer old-key"})).status == 200
 
 
-async def test_serve_refuses_lan_without_token(svc):
-    with pytest.raises(ValueError):
-        await api.serve(svc, "0.0.0.0", 7695, "")
+async def test_only_this_computer_unless_opened_to_the_network(aiohttp_client, svc):
+    local = await aiohttp_client(api.create_app(svc))
+    assert (await local.get("/v1/status", headers={"Host": "pixowl.local"})).status == 403
+    lan = await aiohttp_client(api.create_app(svc, local_only=False))
+    assert (await lan.get("/v1/status", headers={"Host": "pixowl.local"})).status == 200
+    r = await lan.put("/v1/idle", json={"kind": "owl"}, headers={"Host": "pixowl.local", "Origin": "http://evil.example"})
+    assert r.status == 403                                     # another web site still can't drive it
+
+
+def test_an_old_config_key_is_dropped(tmp_home):
+    from pixowl import paths
+    paths.config_path().parent.mkdir(parents=True, exist_ok=True)
+    paths.config_path().write_text('[api]\nhost = "0.0.0.0"\ntoken = "old"\n')
+    cfg = config.load_config()
+    assert cfg["api"] == {"host": "0.0.0.0", "port": 7695}
 
 
 async def test_mode_and_idle_and_layers(aiohttp_client, svc):
@@ -124,13 +135,12 @@ def _strip_b64(n=1):
     return base64.b64encode(b.getvalue()).decode()
 
 
-async def test_web_app_page_is_served_without_a_token(aiohttp_client, svc):
-    c = await aiohttp_client(api.create_app(svc, token="s3cret"))
+async def test_web_app_page_is_served(aiohttp_client, svc):
+    c = await aiohttp_client(api.create_app(svc))
     r = await c.get("/")
     assert r.status == 200 and "text/html" in r.headers["Content-Type"]
     r = await c.get("/app/app.js")
     assert r.status == 200 and "javascript" in r.headers["Content-Type"]
-    assert (await c.get("/v1/library")).status == 401          # the data still needs the token
 
 
 async def test_library_add_list_preview_delete(aiohttp_client, svc):

@@ -31,9 +31,12 @@ pixowl stands on the shoulders of people who reverse-engineered these panels fir
 ## Ideas and patterns
 
 - **[ipixel-bridge](https://github.com/hmerrett/ipixel-bridge)** by hmerrett (MIT): the idea of a
-  simulated panel for developing and testing without hardware (`FakeDevice` in `pixowl/device.py`),
-  optional bearer-token auth for exposing the local API on a network (`pixowl/api.py`), and
-  running as a systemd service (`pixowl/servicemgr.py`).
+  simulated panel for developing and testing without hardware (`FakeDevice` in `pixowl/device.py`)
+  and running as a systemd service (`pixowl/servicemgr.py`).
+- **[x1watt/ipixel](https://github.com/x1watt/ipixel)** (protocol notes only, no code): its
+  write-up of the phone app's transfer (writes without a reply per chunk, flow-controlled by the
+  per-block ACK) pointed at the faster GIF send in `BleDevice.send_gif`, which we then measured
+  on our own panel (`docs/DEVICE_NOTES.md` "Transport").
 - **[sphings79/ha-ble-led-pixel-display](https://github.com/sphings79/ha-ble-led-pixel-display)**
   (GPL-3.0): ideas only (screen layouts, icon use). None of its code or bundled art is used.
 

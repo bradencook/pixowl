@@ -317,8 +317,9 @@ async def test_showing_saved_things_returns_at_once_and_the_tick_puts_them_up(sv
     assert svc.cfg["pinned"] == {"kind": "library", "items": [a, b, "b-owl"]}
     await svc.tick()
     slots = svc.device.playing
-    assert len(slots) == 3 and slots[-1] == OWL_SLOT
-    assert {svc.gallery.lib(s) for s in slots[:2]} == {a, b}
+    # each still is saved as a 10 s hold and listed three times for its 30 s turn; the owl once
+    assert slots == [slots[0]] * 3 + [slots[3]] * 3 + [OWL_SLOT]
+    assert [svc.gallery.lib(slots[0]), svc.gallery.lib(slots[3])] == [a, b]
     assert svc.library_view()["showing"] == [a, b, "b-owl"]
 
 
@@ -376,8 +377,7 @@ async def test_a_full_panel_makes_room_by_replacing_slots_not_in_the_pick(svc):
     await svc.show_library(ids[:29]); await svc.tick()
     assert len(svc.gallery.slots()) == 29
     await svc.show_library([ids[29], ids[0]]); await svc.tick()
-    assert len(svc.device.playing) == 2
-    assert [svc.gallery.lib(s) for s in svc.device.playing] == [ids[29], ids[0]]
+    assert [svc.gallery.lib(s) for s in dict.fromkeys(svc.device.playing)] == [ids[29], ids[0]]
 
 
 async def test_the_clock_shows_on_its_own(svc):
@@ -439,20 +439,41 @@ async def _drop(svc):
     await svc.tick()
 
 
-async def test_a_dropped_link_is_reported_and_nothing_is_resent(svc):
-    await _drop(svc)
+async def test_a_dropped_link_is_reported_while_the_panel_is_away(svc):
+    await svc.tick()
+    svc.device.calls.clear()
+    svc.device._inner.fail_connect = True
+    svc.device.connected = False
     for _ in range(5):
         await svc.tick()
-    assert svc.device.calls == [], "no reconnect just to re-send what was showing"
+    assert svc.device.calls == []
     st = svc.status()
     assert not st["connected"] and st["link_dropped_at"]
     assert st["showing"] is None and st["power"] == "unknown"
+
+
+async def test_when_the_panel_comes_back_the_current_screen_is_redrawn(svc):
+    # A replugged panel plays every saved slot (DEVICE_NOTES "Power-up"): don't leave it like that.
+    a, b = _pic(svc, (200, 0, 0)), _pic(svc, (0, 200, 0))
+    await svc.show_library([a, b]); await svc.tick()
+    svc.device.calls.clear()
+    svc.device._inner.fail_connect = True
+    svc.device.connected = False
+    await svc.tick()
+    assert svc.device.calls == []
+    svc.device._inner.fail_connect = False
+    svc.clock.t += 5                                           # past the reconnect backoff
+    await svc.tick()
+    assert svc.device.names() == ["play_slots"], "slots are still there: one playlist command, no uploads"
+    st = svc.status()
+    assert st["connected"] and st["link_dropped_at"] is None and "brightness" not in svc.device.names()
 
 
 async def test_a_dropped_link_forgets_off(svc):
     await svc.tick()
     await svc.set_power(False)
     svc.device.calls.clear()
+    svc.device._inner.fail_connect = True
     svc.device.connected = False
     await svc.tick()
     assert not svc.leds_off, "unplugging turns the panel back on, so off can't be assumed"

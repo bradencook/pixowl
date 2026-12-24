@@ -6,14 +6,14 @@ JSON. The Python client is `pixowl.client.Client`.
 
 ## Security
 
-- By default it binds to loopback only.
-- To listen on a network (`host = "0.0.0.0"`), set `api.token`. The service refuses to start
-  on a non-loopback host without one. Every request must then send
-  `Authorization: Bearer <token>`.
-- Browser protection: without a token, the `Host` header must be `127.0.0.1`, `localhost` or
-  `[::1]`; a request carrying an `Origin` header must come from the service's own origin
-  (`403` otherwise); request bodies must be `application/json` (`415` otherwise). This stops
-  web pages from driving your panel through your browser.
+- By default it binds to loopback only: just this computer can use it.
+- `pixowl web on` (`host = "0.0.0.0"`) opens it to the local network. **There is no key or
+  password**: anyone who can reach the port can change the panel. Use it on networks you trust,
+  and don't forward the port to the internet.
+- Browser protection (always on): a request carrying an `Origin` header must come from the
+  service's own origin (`403` otherwise), and request bodies must be `application/json` (`415`
+  otherwise). While bound to loopback, the `Host` header must also be `127.0.0.1`, `localhost`
+  or `[::1]`. This stops other web sites from driving your panel through your browser.
 - No route takes a file path: pictures arrive as finished 32×32 frames
   (`POST /v1/library/pictures`), so a caller on another computer works the same as a local one.
 
@@ -22,9 +22,8 @@ JSON. The Python client is `pixowl.client.Client`.
 | Status | Body | Meaning |
 |---|---|---|
 | 400 | `{"error": "…"}` | Bad input: unknown op/kind, invalid image, value out of range, bad JSON. |
-| 403 | `{"error": "…"}` | Cross-site browser request, or a non-loopback `Host` without a token. |
+| 403 | `{"error": "…"}` | Cross-site browser request, or a non-loopback `Host` while only this computer may use it. |
 | 415 | `{"error": "send the body as application/json"}` | Body sent with another content type. |
-| 401 | `{"error": "missing or wrong token"}` | Token configured and not sent or wrong. |
 | 409 | `{"error": "paused"}` | `pixowl service pause` is active; resume first. |
 | 503 | `{"error": "panel not reachable"}` | Bluetooth connect failed (panel off, out of range, or held by the phone app). |
 | 500 | `{"error": "internal error; see `pixowl service logs`"}` | A bug; the log has the details. |
@@ -48,9 +47,10 @@ JSON. The Python client is `pixowl.client.Client`.
 first draw.
 
 `link_dropped_at` (Unix time) is set when the Bluetooth link dropped on its own (panel unplugged,
-out of range, host asleep). The panel can't report what it did meanwhile, so until pixowl draws
-something new, `showing` is `null` and `power` is `"unknown"`. pixowl doesn't reconnect just to
-re-send what it last sent: it reconnects for the next command or screen change, and sends only that.
+out of range, host asleep). The panel can't report what it did meanwhile, so until pixowl has
+drawn again, `showing` is `null` and `power` is `"unknown"`. pixowl keeps trying to reconnect
+(backing off to once a minute) and redraws the current screen when the panel is back; for saved
+things that is one playlist command, since their slots are still there.
 
 `GET /v1/status?check=1` first reads a value from the panel's Bluetooth chip (no command, since
 those blink the Bluetooth logo) and waits up to 3 s for the answer (`pixowl status` does this). `link_checked_at` is when it last answered. No answer counts as
@@ -81,14 +81,15 @@ something is being sent it is skipped, since the link is evidently working.
 {"kind": "owl"}
 ```
 Returns `{"ok": true, "applied": true}`. `applied` is `false` when the mode was saved but the
-panel was unreachable. It is applied on reconnect. A clock's `style` also becomes the default
+panel was unreachable. It is applied when the panel is reachable again. A clock's `style` also becomes the default
 face (`display.clock_style`), so the pin itself is stored as `{"kind": "clock"}`.
 
 ### `PUT /v1/idle`
 `{"kind": "owl" | "clock", "after_min": 10}`. Either key may be left out; `after_min` is 0-1440.
 
 ### `PUT /v1/clock-style`
-`{"style": 0-8 | "custom" | "picture"}`; with `"picture": "<saved picture id>"` on a clock mode, it sets the picture clock's picture
+`{"style": 0-8 | "custom" | "picture"}`. The picture clock's picture is set with a clock mode:
+`PUT /v1/mode` `{"kind": "clock", "style": "picture", "picture": "<saved picture id>"}`.
 
 ### `PUT /v1/brightness`
 `{"level": 0-100}` and/or `{"mode": "auto" | "manual"}`
@@ -115,8 +116,7 @@ For external tools that want a live layer without writing an add-on:
 
 ### Web app
 
-`GET /` serves the web app and `GET /app/…` its files. These need no token (they hold no
-secrets); everything below does, like the rest of the API.
+`GET /` serves the web app and `GET /app/…` its files.
 
 - `GET /v1/library`: `{"items": [...], "showing": [ids], "pending": null | {"items": [ids], "sending": …},
   "sending": {"done": 1, "total": 3, "eta_s": 40} | null, "showing_text": "…", "connected": true,
@@ -137,9 +137,11 @@ secrets); everything below does, like the rest of the API.
 - `DELETE /v1/library/{id}`: deletes something people added (400 for built-ins). If it was
   showing, it leaves the cycle; when the last one goes, the panel goes back to auto.
 - `PUT /v1/showing`: `{"items": [ids]}`. One shows on its own: played from its saved slot if it
-  has one, else sent as a single loop (seconds). Several take turns: each is
-  saved on the panel holding about 30 s of play, so the first time is slower (a 158 KB fire
-  took 23 s) and later picks of the same things are instant. The clock only shows on its own; at most 29 at once (plus the owl).
+  has one, else sent as a single loop (seconds). Several take turns, about 30 s each: each is
+  saved on the panel as one loop (a still as a 10 s hold) and listed several times in the
+  panel's playlist, so the first time costs one upload per new thing (≈ 7 KB/s) and later picks
+  of the same things are instant. The playlist is kept to 30 entries, so with many animations
+  the turns get shorter. The clock only shows on its own; at most 29 at once (plus the owl).
   Returns at once; uploads happen in the background and `sending` reports them. Same as
   `PUT /v1/mode` with `{"kind": "library", "items": [...]}`, which waits for the panel.
 

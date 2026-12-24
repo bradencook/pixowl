@@ -1,17 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const store = new Map();
-globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
 globalThis.location = { origin: "http://pixowl.local", pathname: "/", hash: "" };
-const { shareLink, setKey } = await import("../../pixowl/web/app/api.js");
+const { shareLink, previewUrl } = await import("../../pixowl/web/app/api.js");
 
-test("the share link is this address with the key in it", () => {
-  setKey("abc 123");
-  assert.deepEqual(shareLink(), { key: "abc 123", link: "http://pixowl.local/#key=abc%20123" });
+test("the share link is just this address", () => {
+  assert.equal(shareLink(), "http://pixowl.local/");
 });
 
-test("with no key the link is just the address", () => {
-  store.clear();
-  assert.deepEqual(shareLink(), { key: "", link: "http://pixowl.local/" });
+test("previews are plain addresses; only the clock's changes with the minute", () => {
+  assert.equal(previewUrl("3f9a1c0b2d4e"), "/v1/library/3f9a1c0b2d4e/preview");
+  assert.match(previewUrl("b-clock"), /^\/v1\/library\/b-clock\/preview\?m=\d+$/);
 });

@@ -60,8 +60,15 @@ class GalleryMap:
         used = set(self.slots())
         return [s for s in range(1, GALLERY_MAX_SLOTS + 1) if s not in used][:n]
 
-    def put(self, slot: int, h: str, name: str | None, size: int, lib: str | None = None) -> None:
+    def secs(self, slot: int) -> float | None:
+        """How long the slot's GIF plays, if known."""
+        return (self._m.get(str(slot)) or {}).get("secs")
+
+    def put(self, slot: int, h: str, name: str | None, size: int, lib: str | None = None,
+            secs: float | None = None) -> None:
         self._m[str(slot)] = {"hash": h, "name": name, "size": int(size)}
+        if secs:
+            self._m[str(slot)]["secs"] = round(float(secs), 2)
         if lib:
             self._m[str(slot)]["lib"] = lib
 

@@ -25,7 +25,7 @@ pixowl service install       # optional: start pixowl at login
 
 On macOS the first Bluetooth scan asks for permission for your terminal app.
 
-## Ten things to try
+## Things to try
 
 ```bash
 pixowl say "lunch is here" --color ff8800        # a message; it stays until you show something else
@@ -41,19 +41,24 @@ pixowl auto                                       # back to normal
 pixowl status                                     # what the panel and service are doing
 ```
 
-Several things taking turns keep rotating after your computer sleeps or the panel is unplugged
-and plugged back in: they live in the panel's own slots. Full reference: [docs/cli.md](docs/cli.md).
+Several things taking turns keep rotating after your computer sleeps: they live in the panel's
+own slots. If the panel loses power it plays everything saved on it until pixowl reconnects (about
+a minute) and puts back what should be showing. Full reference: [docs/cli.md](docs/cli.md).
 
 ## The web app
 
-`pixowl web` prints a link. Open it on a phone on the same Wi-Fi: see what's showing, pick from
-everything saved (one thing, or several taking turns), write a message with an exact preview, or
-add a photo, GIF or emoji (framed and cleaned up on the phone; only the finished 32×32 frames are
-sent). pixowl decides what lives in the panel's slots. Made for a small computer like a
-Raspberry Pi behind a shop's panel. `pixowl web on` opens it to phones; the link carries the key.
+`pixowl web on` opens the web app to phones and computers on your Wi-Fi and prints its link
+(`pixowl web off` closes it again). In it you can see what's showing, pick from everything saved
+(one thing, or several taking turns), write a message with an exact preview, add a photo, GIF or
+emoji (framed and cleaned up on the phone; only the finished 32×32 frames are sent), or draw a
+picture dot by dot. pixowl decides what lives in the panel's slots. Made for a small computer
+like a Raspberry Pi behind a shop's panel.
 
-With the panel on a Pi, `pixowl connect http://pixowl.local/#key=…` (the link `pixowl web` prints there) on your laptop sends the
-CLI's display commands there.
+There is no password: while it's on, anyone on your network can change the panel. Keep it to
+networks you trust.
+
+With the panel on a Pi, `pixowl connect pixowl.local` on your laptop sends the CLI's display
+commands there.
 
 ## Add-ons
 
@@ -78,7 +83,7 @@ Writing your own: [docs/addons.md](docs/addons.md). Talking to the service over 
 ## Develop
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -e ".[dev]" -e addons/claude -e addons/macos_light -e addons/snake
+python -m venv .venv && .venv/bin/pip install -e ".[dev]" -e addons/claude -e addons/macos_light -e addons/snake -e addons/spotify
 .venv/bin/python -m pytest -q
 ```
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 import base64
 import json
-import secrets
 import sys
 import time
 from pathlib import Path
@@ -25,7 +24,7 @@ EPILOG = """examples:
   pixowl emoji 🎉 --for 6                    just for 6 seconds, then back
   pixowl auto                               back to normal
   pixowl list                               everything saved
-  pixowl connect http://pixowl.local:7695/#key=…   drive a pixowl on another computer
+  pixowl connect pixowl.local               drive a pixowl on another computer
 
 Everything you show stays until you show something else or run pixowl auto.
 Add --for SECONDS to show it briefly instead. Every command explains itself: pixowl COMMAND --help
@@ -38,7 +37,7 @@ def _remote_path() -> Path:
 
 
 def _remote() -> dict:
-    """The pixowl on another computer this CLI drives ({"url", "key"}), or {} for this one.
+    """The pixowl on another computer this CLI drives ({"url"}), or {} for this one.
     Kept apart from config.toml: the local service rewrites that file and would drop it."""
     try:
         r = json.loads(_remote_path().read_text())
@@ -51,32 +50,32 @@ def _client(cfg: dict) -> Client:
     """The service on this computer (setup, service, add-ons)."""
     host = cfg["api"]["host"]
     host = "127.0.0.1" if host in ("0.0.0.0", "::", "") else host
-    return Client(f"http://{host}:{cfg['api']['port']}", cfg["api"].get("token", ""))
+    return Client(f"http://{host}:{cfg['api']['port']}")
 
 
 def _target(cfg: dict) -> Client:
     """Where display commands go: the connected remote pixowl, else this computer's (started if needed)."""
     r = _remote()
     if r:
-        return Client(r["url"], r.get("key", ""))
+        return Client(r["url"])
     c = _client(cfg)
     c.ensure_service()
     return c
 
 
-def parse_link(link: str, key: str | None = None) -> tuple[str, str]:
-    """"http://pixowl.local:7695/#key=abc" → ("http://pixowl.local:7695", "abc"). Like a browser, no port
-    means the standard one: "pixowl.local" → "http://pixowl.local"."""
+def parse_link(link: str) -> str:
+    """"http://pixowl.local:7695/" → "http://pixowl.local:7695". Like a browser, no port means the
+    standard one: "pixowl.local" → "http://pixowl.local". Anything after the address (a path, an
+    old "#key=…") is dropped."""
     link = link.strip()
     if "://" not in link:
         link = "http://" + link
     u = urlsplit(link)
     if not u.hostname:
         raise ValueError(f"not a pixowl address: {link}")
-    frag = dict(p.split("=", 1) for p in u.fragment.split("&") if "=" in p)
     host = f"[{u.hostname}]" if ":" in u.hostname else u.hostname
     port = f":{u.port}" if u.port else ""
-    return f"{u.scheme}://{host}{port}", key if key is not None else frag.get("key", "")
+    return f"{u.scheme}://{host}{port}"
 
 
 # ---------------------------------------------------------------- small helpers
@@ -142,19 +141,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="print the raw status as JSON")
     p = _cmd(sub, "connect", "drive a pixowl running on another computer (e.g. a Raspberry Pi)",
              "Send display commands to pixowl on another computer instead of this one. Give the link\n"
-             "`pixowl web` prints over there (it carries the key). With no LINK, say where commands go.\n"
-             "setup, service and web on/off always act on this computer.",
-             "  pixowl connect http://pixowl.local:7695/#key=abc123\n"
-             "  pixowl connect pixowl.local --key abc123\n"
+             "`pixowl web` prints over there (run `pixowl web on` there first). With no LINK, say where\n"
+             "commands go. setup, service and web on/off always act on this computer.",
+             "  pixowl connect pixowl.local\n"
+             "  pixowl connect http://192.168.1.20:7695\n"
              "  pixowl connect --local          back to this computer")
     p.add_argument("link", nargs="?", metavar="LINK", help="the other pixowl's link or name, e.g. pixowl.local")
-    p.add_argument("--key", help="the other pixowl's key, if the link doesn't carry it")
     p.add_argument("--local", action="store_true", help="forget the other pixowl; use this computer's")
     p = _cmd(sub, "web", "the web app's link; on/off opens it to phones on your Wi-Fi",
              "With no argument, print the web app's link.\n"
-             "  on    let phones and other computers on the network open it (makes a key, restarts the service)\n"
+             "  on    let phones and other computers on the network open it (restarts the service)\n"
              "  off   only this computer\n"
-             "Anyone with the link (it carries the key) can change the panel.",
+             "There is no password: while it's on, anyone on your network can change the panel.",
              "  pixowl web\n  pixowl web on")
     p.add_argument("onoff", nargs="?", choices=["on", "off"], metavar="on|off",
                    help="on: open to the network; off: this computer only")
@@ -333,8 +331,6 @@ def _friendly(e: PixowlError) -> str:
         return "pixowl is paused — run `pixowl service resume`"
     if e.status == 503:
         return "panel not reachable — is it powered on, nearby, and is the phone app closed?"
-    if e.status == 401:
-        return "the other pixowl refused the key — run `pixowl web` there and pixowl connect with the link it prints"
     if e.status == 0 and _remote():
         return f"can't reach the pixowl at {_remote()['url']} — is it on? (pixowl connect --local to use this computer)"
     return str(e)
@@ -402,7 +398,12 @@ def _dispatch(a, cfg) -> int:
             st = c.request("GET", "/v1/status")
             print(f"{st.get('brightness')} ({st.get('brightness_mode')})")
             return 0
-        body = {"mode": a.value} if a.value in ("auto", "manual") else {"level": int(a.value)}
+        if a.value in ("auto", "manual"):
+            body = {"mode": a.value}
+        elif a.value.isdigit() and int(a.value) <= 100:
+            body = {"level": int(a.value)}
+        else:
+            raise ValueError(f"brightness is 0-100, auto or manual (got {a.value!r})")
         c.request("PUT", "/v1/brightness", body)
     elif cmd in ("on", "off"):
         c.request("PUT", "/v1/power", {"on": cmd == "on"})
@@ -476,7 +477,17 @@ def _is_file_arg(arg: str) -> bool:
     return p.is_dir() or (p.is_file() and p.suffix.lower() in IMAGE_EXTS)
 
 
+def _looks_like_a_file(arg: str) -> bool:
+    return "/" in arg or arg.startswith("~") or Path(arg).suffix.lower() in IMAGE_EXTS or Path(arg).expanduser().exists()
+
+
 def _add(a, c: Client) -> int:
+    for arg in a.files:
+        p = Path(arg).expanduser()
+        if not p.exists():
+            raise ValueError(f"no picture at {arg}")
+        if p.is_file() and p.suffix.lower() not in IMAGE_EXTS:
+            raise ValueError(f"{arg} isn't a picture pixowl can read (pictures end in {', '.join(IMAGE_EXTS)})")
     files = [f for arg in a.files for f in _files(arg)]
     if not files:
         raise ValueError("no pictures found there")
@@ -495,6 +506,8 @@ def _show(a, c: Client) -> int:
             for f in _files(arg):
                 item = _upload(c, f, None, a.fit, a.knockout)
                 ids.append(item["id"])
+        elif not _find(items, arg) and _looks_like_a_file(arg):
+            raise ValueError(f"no picture at {arg} (pictures end in {', '.join(IMAGE_EXTS)})")
         else:
             ids.append(_resolve(items, arg)["id"])
     ids = list(dict.fromkeys(ids))
@@ -583,19 +596,20 @@ def _connect(a) -> int:
         r = _remote()
         print(f"commands go to {r['url']}" if r else "commands go to this computer's pixowl")
         return 0
-    url, key = parse_link(a.link, a.key)
+    url = parse_link(a.link)
     try:
-        st = Client(url, key).request("GET", "/v1/status", timeout=8)
+        st = Client(url).request("GET", "/v1/status", timeout=8)
     except PixowlError as e:
-        if e.status == 401:
-            what = "refused that key" if key else "needs its key"
-            raise ValueError(f"{url} {what}: run `pixowl web` on that machine and pass the link it prints "
-                             f"(pixowl connect 'http://…/#key=…')") from None
+        if e.status == 0:
+            raise ValueError(f"nothing answers at {url} — is that computer on, and did you run "
+                             "`pixowl web on` there?") from None
+        if e.status in (401, 403):
+            raise ValueError(f"{url} turned this computer away: run `pixowl web on` there "
+                             "(and update it, if it still asks for a key)") from None
         raise
     p = _remote_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"url": url, "key": key}))
-    p.chmod(0o600)
+    p.write_text(json.dumps({"url": url}))
     print(f"connected to {url} — its panel is {'connected' if st.get('connected') else 'not connected'}")
     print("display commands go there now; pixowl connect --local to switch back")
     return 0
@@ -637,23 +651,21 @@ def _web(cfg, onoff: str | None) -> int:
         cfg = cfgmod.load_config()
         if onoff == "on":
             cfg["api"]["host"] = "0.0.0.0"
-            cfg["api"]["token"] = cfg["api"].get("token") or secrets.token_urlsafe(18)
         else:
             cfg["api"]["host"] = "127.0.0.1"
         cfgmod.save_config(cfg)
         _start_service(cfg)
     api_cfg = cfg["api"]
-    host, port, token = str(api_cfg.get("host", "127.0.0.1")), int(api_cfg.get("port", DEFAULT_PORT)), api_cfg.get("token", "")
+    host, port = str(api_cfg.get("host", "127.0.0.1")), int(api_cfg.get("port", DEFAULT_PORT))
     at = "" if port == 80 else f":{port}"
     if host in ("127.0.0.1", "localhost", "::1"):
         print(f"http://127.0.0.1{at}/")
         print("Only this computer can open it. pixowl web on opens it to phones on your Wi-Fi.")
         return 0
-    key = f"#key={token}" if token else ""
     names = [host] if host not in ("0.0.0.0", "::") else _lan_names()
     for n in names:
-        print(f"http://{n}{at}/{key}")
-    print("Anyone with this link can change the panel; the key is remembered by their browser.")
+        print(f"http://{n}{at}/")
+    print("Anyone on your network can open it and change the panel. pixowl web off closes it.")
     return 0
 
 

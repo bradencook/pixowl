@@ -1,11 +1,10 @@
-"""Local HTTP JSON API (docs/api.md). Bound to 127.0.0.1 unless a token is configured.
-Token auth for LAN use follows ipixel-bridge's approach (credited in CREDITS.md)."""
+"""Local HTTP JSON API (docs/api.md). Bound to 127.0.0.1 unless `pixowl web on` opens it to the
+local network. There is no key: anyone who can reach it can change the panel."""
 from __future__ import annotations
 
 import asyncio
 import base64
 import binascii
-import hmac
 import ipaddress
 from pathlib import Path
 
@@ -63,36 +62,20 @@ def _is_loopback_name(host: str) -> bool:
         return False
 
 
-def _browser_guard(token: str):
-    """Stop web pages from driving the panel through the user's browser.
-    - Host must be a loopback name unless a token is set (defeats DNS rebinding).
+def _browser_guard(local_only: bool):
+    """Stop other web sites from driving the panel through the user's browser.
+    - When only this computer may use it, Host must be a loopback name (defeats DNS rebinding).
     - A browser's Origin must be this service itself (cross-site requests get 403).
     - Bodies must be application/json, which browsers can't send cross-site without a preflight."""
     @web.middleware
     async def mw(request, handler):
-        if not token and not _is_loopback_name(request.url.host or ""):
+        if local_only and not _is_loopback_name(request.url.host or ""):
             return _err(403, "requests must use 127.0.0.1 or localhost")
         origin = request.headers.get("Origin")
         if origin is not None and origin != f"{request.scheme}://{request.host}":
             return _err(403, "cross-site requests are not allowed")
         if request.can_read_body and request.content_type != "application/json":
             return _err(415, "send the body as application/json")
-        return await handler(request)
-    return mw
-
-
-def _is_web_page(request) -> bool:
-    """The web app's own files hold no secrets; the data they fetch still needs the token."""
-    return request.method in ("GET", "HEAD") and (request.path == "/" or request.path.startswith("/app/"))
-
-
-def _auth(token: str):
-    @web.middleware
-    async def mw(request, handler):
-        if token and not _is_web_page(request):
-            got = request.headers.get("Authorization", "")
-            if not hmac.compare_digest(got, f"Bearer {token}"):
-                return _err(401, "missing or wrong token")
         return await handler(request)
     return mw
 
@@ -109,8 +92,8 @@ async def _body(request) -> dict:
     return data
 
 
-def create_app(service: Service, token: str = "") -> web.Application:
-    app = web.Application(middlewares=[_browser_guard(token), _auth(token), _errors], client_max_size=MAX_UPLOAD * 2)
+def create_app(service: Service, local_only: bool = True) -> web.Application:
+    app = web.Application(middlewares=[_browser_guard(local_only), _errors], client_max_size=MAX_UPLOAD * 2)
     r = web.RouteTableDef()
 
     @r.get("/v1/status")
@@ -264,14 +247,8 @@ def create_app(service: Service, token: str = "") -> web.Application:
     return app
 
 
-async def serve(service: Service, host: str, port: int, token: str) -> web.AppRunner:
-    try:
-        loopback = ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        loopback = host == "localhost"
-    if not loopback and not token:
-        raise ValueError(f"refusing to listen on {host} without api.token set in config.toml")
-    runner = web.AppRunner(create_app(service, token))
+async def serve(service: Service, host: str, port: int) -> web.AppRunner:
+    runner = web.AppRunner(create_app(service, local_only=_is_loopback_name(host)))
     await runner.setup()
     await web.TCPSite(runner, host, port).start()
     return runner

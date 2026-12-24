@@ -94,15 +94,15 @@ def test_service_stop_waits_until_the_old_service_is_gone(tmp_home, monkeypatch)
     assert next(answers, "done") == "done", "kept checking until the service was gone"
 
 
-def test_web_prints_a_link_with_the_key_on_a_network(tmp_home, capsys, monkeypatch):
+def test_web_prints_plain_links_on_a_network(tmp_home, capsys, monkeypatch):
     from pixowl import config as cfgmod
     cfg = cfgmod.load_config()
-    cfg["api"].update(host="0.0.0.0", token="tok3n")
+    cfg["api"].update(host="0.0.0.0")
     cfgmod.save_config(cfg)
     monkeypatch.setattr(cli, "_lan_names", lambda: ["shop-pi.local", "192.168.1.20"])
     assert cli.main(["web"]) == 0
     out = capsys.readouterr().out
-    assert "http://shop-pi.local:7695/#key=tok3n" in out and "http://192.168.1.20:7695/#key=tok3n" in out
+    assert "http://shop-pi.local:7695/\n" in out and "http://192.168.1.20:7695/\n" in out and "key" not in out
 
 
 def test_status_after_a_drop_says_what_pixowl_does_not_know(capsys):
@@ -254,24 +254,25 @@ def test_remove_deletes_saved_things_but_not_builtins(lib, capsys):
 
 # ---------------------------------------------------------------- driving another pixowl
 def test_parse_link_takes_what_pixowl_web_prints():
-    assert cli.parse_link("http://pixowl.local:7695/#key=abc") == ("http://pixowl.local:7695", "abc")
-    assert cli.parse_link("pixowl.local") == ("http://pixowl.local", "")      # like a browser: no port means 80
-    assert cli.parse_link("http://pixowl.local/#key=abc") == ("http://pixowl.local", "abc")
-    assert cli.parse_link("192.168.1.20:8000", "k") == ("http://192.168.1.20:8000", "k")
+    assert cli.parse_link("http://pixowl.local:7695/") == "http://pixowl.local:7695"
+    assert cli.parse_link("pixowl.local") == "http://pixowl.local"            # like a browser: no port means 80
+    assert cli.parse_link("http://pixowl.local/#key=abc") == "http://pixowl.local"   # a link from older pixowl
+    assert cli.parse_link("192.168.1.20:8000") == "http://192.168.1.20:8000"
 
 
 def test_connect_sends_display_commands_there_and_local_comes_back(tmp_home, monkeypatch, capsys):
     seen = []
 
     def fake(self, method, path, body=None, timeout=20):
-        seen.append((self.base_url, self.token, path))
+        seen.append((self.base_url, path))
         return {"ok": True, "connected": True}
     monkeypatch.setattr(Client, "request", fake)
     started = []
     monkeypatch.setattr(Client, "ensure_service", lambda self, timeout=5: started.append(1))
-    assert cli.main(["connect", "http://pixowl.local:7695/#key=abc"]) == 0
+    assert cli.main(["connect", "http://pixowl.local:7695/"]) == 0
     cli.main(["say", "hi"])
-    assert seen[-1] == ("http://pixowl.local:7695", "abc", "/v1/mode") and not started
+    assert seen[-1] == ("http://pixowl.local:7695", "/v1/mode") and not started
+    assert cli._remote() == {"url": "http://pixowl.local:7695"}
     assert cli.main(["connect", "--local"]) == 0
     cli.main(["say", "hi"])
     assert seen[-1][0] == "http://127.0.0.1:7695" and started
@@ -283,9 +284,10 @@ def test_connect_saves_nothing_when_the_other_pixowl_does_not_answer(tmp_home, m
     monkeypatch.setattr(Client, "request", fail)
     assert cli.main(["connect", "nowhere.local"]) == 1
     assert cli._remote() == {}
+    assert "pixowl web on" in capsys.readouterr().err
 
 
-def test_web_on_opens_it_with_a_key_and_restarts_the_service(tmp_home, monkeypatch, capsys):
+def test_web_on_opens_it_to_the_network_and_restarts_the_service(tmp_home, monkeypatch, capsys):
     from pixowl import config as cfgmod, servicemgr
     monkeypatch.setattr(Client, "reachable", lambda self: False)
     starts = []
@@ -293,11 +295,11 @@ def test_web_on_opens_it_with_a_key_and_restarts_the_service(tmp_home, monkeypat
     monkeypatch.setattr(cli, "_lan_names", lambda: ["shop-pi.local"])
     assert cli.main(["web", "on"]) == 0
     api_cfg = cfgmod.load_config()["api"]
-    assert api_cfg["host"] == "0.0.0.0" and len(api_cfg["token"]) > 16 and starts
-    assert f"http://shop-pi.local:7695/#key={api_cfg['token']}" in capsys.readouterr().out
+    assert api_cfg == {"host": "0.0.0.0", "port": 7695} and starts
+    assert "http://shop-pi.local:7695/\n" in capsys.readouterr().out
     cfgmod.save_config({**cfgmod.load_config(), "api": {**api_cfg, "port": 80}})
     assert cli.main(["web"]) == 0
-    assert f"http://shop-pi.local/#key={api_cfg['token']}" in capsys.readouterr().out
+    assert "http://shop-pi.local/\n" in capsys.readouterr().out
     assert cli.main(["web", "off"]) == 0
     assert cfgmod.load_config()["api"]["host"] == "127.0.0.1"
     assert "Only this computer" in capsys.readouterr().out
@@ -317,13 +319,13 @@ def test_help_lists_names_and_says_how_to_show_briefly(capsys):
         assert f"  {gone} " not in out, gone
 
 
-def test_connect_without_a_key_says_where_to_get_the_link(tmp_home, monkeypatch, capsys):
+def test_connect_to_a_pixowl_that_turns_us_away_says_what_to_do(tmp_home, monkeypatch, capsys):
     def refuse(self, *a, **kw):
         raise PixowlError("unauthorized", 401)
     monkeypatch.setattr(Client, "request", refuse)
     assert cli.main(["connect", "pixowl.local"]) == 1
     err = capsys.readouterr().err
-    assert "needs its key" in err and "pixowl web" in err
+    assert "turned this computer away" in err and "pixowl web on" in err
     assert cli._remote() == {}
 
 
@@ -340,3 +342,23 @@ def test_add_grid_reads_grid_paper_art(lib, tmp_path, monkeypatch):
     f.write_bytes(b"x")
     cli.main(["add", str(f), "--grid"])
     assert seen.get("grid") is True
+
+
+def test_brightness_that_is_not_a_level_says_what_is_allowed(tmp_home, monkeypatch, capsys):
+    monkeypatch.setattr(Client, "ensure_service", lambda self, timeout=5: None)
+    monkeypatch.setattr(Client, "request", lambda self, m, p, body=None, timeout=20: {"ok": True})
+    for bad in ("abc", "150", "-3"):
+        assert cli.main(["brightness", "--", bad] if bad.startswith("-") else ["brightness", bad]) == 1
+        assert "0-100, auto or manual" in capsys.readouterr().err
+    assert cli.main(["brightness", "40"]) == 0
+
+
+def test_a_missing_picture_file_is_called_that_not_an_unknown_name(tmp_home, monkeypatch, capsys):
+    monkeypatch.setattr(Client, "ensure_service", lambda self, timeout=5: None)
+    monkeypatch.setattr(Client, "request", lambda self, m, p, body=None, timeout=20: {"items": []})
+    assert cli.main(["show", "~/Pictures/nope.gif"]) == 1
+    assert "no picture at ~/Pictures/nope.gif" in capsys.readouterr().err
+    assert cli.main(["add", "nope.png"]) == 1
+    assert "no picture at nope.png" in capsys.readouterr().err
+    assert cli.main(["show", "cat"]) == 1
+    assert "nothing saved called 'cat'" in capsys.readouterr().err

@@ -35,25 +35,53 @@ def _frames(data):
     return d
 
 
-def test_gallery_still_is_30s(tmp_path):
+def test_gallery_still_holds_ten_seconds_in_a_small_file(tmp_path):
     data, secs = gallery.gallery_gif(_png(tmp_path / "s.png"))
     d = _frames(data)
-    assert abs(secs - 30) <= 0.5 and abs(sum(d) / 1000 - 30) <= 0.5
-    assert len(d) <= 30
+    assert secs == 10 and sum(d) == 10_000 and len(data) < 10_000
+    two = tmp_path / "two.gif"                                  # how the library saves a still
+    two.write_bytes(gif.encode_hold([Image.new("RGB", (32, 32), (200, 40, 40))] * 2, [500, 500]))
+    assert gallery.gallery_gif(two)[1] == 10
 
 
 def test_gallery_long_animation_capped(tmp_path):
-    data, _ = gallery.gallery_gif(_anim(tmp_path / "a.gif", 400))
-    assert len(_frames(data)) <= 180
-    assert len(data) <= 150_000
+    data, secs = gallery.gallery_gif(_anim(tmp_path / "a.gif", 400))
+    assert len(_frames(data)) <= 180 and secs <= 30
 
 
-def test_item_hash_matches_legacy(tmp_path):
+def test_gallery_animation_is_one_loop_at_its_own_speed(tmp_path):
+    # the turn comes from repeating the slot in the playlist, not from copies in the file
+    src = _anim(tmp_path / "a.gif", 150)
+    want = _frames(src.read_bytes())
+    data, secs = gallery.gallery_gif(src)
+    assert _frames(data) == want and abs(secs - sum(want) / 1000) < 0.01
+
+
+def test_gallery_short_loop_is_sent_once_and_counted_as_the_panel_plays_it(tmp_path):
+    # Verified 2026-12-24: the panel played a 2 s GIF three times per playlist entry.
+    src = _anim(tmp_path / "a.gif", 50)                             # 2 s
+    data, secs = gallery.gallery_gif(src)
+    assert _frames(data) == _frames(src.read_bytes()) and secs == 6.0
+
+
+def test_playlist_repeats_a_slot_to_fill_its_turn():
+    assert gallery.playlist_entries([(1, 30.0), (2, 10.0), (30, None)]) == [1, 2, 2, 2, 30]
+    assert gallery.playlist_entries([(1, 6.0)]) == [1] * 5
+
+
+def test_playlist_stays_within_what_the_panel_is_known_to_take():
+    many = gallery.playlist_entries([(s, 5.0) for s in range(1, 11)])
+    assert len(many) == gallery.PLAYLIST_MAX_ENTRIES and set(many) == set(range(1, 11))
+    assert many == sorted(many)                                       # still one run per slot
+    full = gallery.playlist_entries([(s, 5.0) for s in range(1, 30)] + [(30, None)])
+    assert full == list(range(1, 31))
+
+
+def test_item_hash_is_the_file_and_the_encoder(tmp_path):
     p = _png(tmp_path / "s.png")
-    opts = [30.0, "crop", True, "v8-30s-180f", 300, 0.6]
-    legacy = hashlib.sha1(p.read_bytes() + json.dumps(opts).encode()).hexdigest()[:16]
-    assert gallery.item_hash(p, opts) == legacy
-    assert gallery.GALLERY_ENCODER == "v8-30s-180f"
+    opts = ["v10-loop", 300]
+    assert gallery.item_hash(p, opts) == hashlib.sha1(p.read_bytes() + json.dumps(opts).encode()).hexdigest()[:16]
+    assert gallery.GALLERY_ENCODER == "v10-loop"     # bumping this re-uploads everyone's saved slots
     assert (gallery.GALLERY_MAX_SLOTS, gallery.OWL_SLOT) == (29, 30)  # panel has exactly 30 slots
 
 

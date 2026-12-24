@@ -22,14 +22,14 @@ from pixowl import protocol
 from pixowl.gallerymap import GalleryMap
 from pixowl.library import Library
 from pixowl.render.gallery import (GALLERY_ENCODER, GALLERY_MAX_SLOTS, OWL_SLOT,
-                                  gallery_gif, item_hash)
+                                  gallery_gif, item_hash, playlist_entries)
 from pixowl.screen import Layer, Overlay, Screen, ScreenState, decide
 
 log = logging.getLogger("pixowl.service")
 
 LIVE_LEASE_SECS = 10.0     # a live session that sends nothing for this long is ended
 LIVE_MAX_PIXELS = 256      # per request
-BLE_BYTES_PER_S = 6000     # measured 4.5-7 KB/s (DEVICE_NOTES); for "about N s left"
+BLE_BYTES_PER_S = 7000     # measured ≈ 7 KB/s (DEVICE_NOTES "Transport"); for "about N s left"
 MODE_KINDS = ("auto", "clock", "effect", "say", "emoji", "owl", "message", "library")
 OVERLAY_OPS = ("say", "emoji", "effect", "clock", "message", "item")
 IDLE_KINDS = ("owl", "clock")
@@ -81,6 +81,8 @@ class Service:
         self.link_checked_at: float | None = None   # wall time the panel last answered a link check
         self.library_shown: list[str] | None = None   # the library pick the panel has confirmed
         self._library: Library | None = None
+        self._status_written = ""
+        self._pick_t: float | None = None             # when the current library pick was made (for the log)
 
     # ------------------------------------------------------------------ connection
     async def _connect_now(self) -> None:
@@ -93,10 +95,9 @@ class Service:
             raise DeviceError("panel not reachable") from e
         self.conn_error, self.backoff = "", 1.0
         self.link_up = True
+        self.last_key = None                 # whatever the panel did meanwhile, draw the current screen
         if self.has_connected:
-            # A reconnect sends nothing: what the panel shows now is unknown, and re-sending what
-            # we last sent would be a guess. The next new screen or command is drawn as usual.
-            log.info("reconnected to the panel; nothing re-sent")
+            log.info("reconnected to the panel; redrawing what should be showing")
             return
         self.has_connected = True
         try:
@@ -105,7 +106,6 @@ class Service:
                 await self.device.power(False)
         except DeviceError:
             pass
-        self.last_key = None
 
     async def check_link(self) -> bool:
         """For `pixowl status`: does the panel answer right now? Never connects (that would flash
@@ -128,7 +128,9 @@ class Service:
             return
         self.link_up = False
         self.link_dropped_at = time.time()
-        log.warning("the panel's Bluetooth link dropped; not guessing what it shows until something new is sent")
+        self.last_key = None                 # so the tick reconnects (with backoff) and redraws
+        self.next_connect, self.backoff = 0.0, 1.0
+        log.warning("the panel's Bluetooth link dropped; reconnecting and redrawing when it's back")
         if self.leds_off:                    # unplugging turns it back on, so "off" can't be assumed
             self.state["leds_off"] = False
             cfgmod.save_state(self.state)
@@ -318,10 +320,9 @@ class Service:
     def gallery(self) -> GalleryMap:
         return GalleryMap(self.state)
 
-    def _gallery_opts(self, op: dict) -> list:
-        max_kb = int(self.cfg["gallery"].get("max_kb", 300))
-        return [float(op.get("every", 30)), op.get("fit", "crop"), bool(op.get("knockout")),
-                GALLERY_ENCODER, max_kb, float(op.get("tempo", 1.0))]
+    def _gallery_opts(self) -> list:
+        """Everything besides the file that decides a slot's bytes (part of its hash)."""
+        return [GALLERY_ENCODER, int(self.cfg["gallery"].get("max_kb", 300))]
 
     # ------------------------------------------------------------------ library (the web app's saved things)
     @property
@@ -386,9 +387,9 @@ class Service:
     async def _library_play(self, ids: list[str]) -> None:
         """Put the pick on the panel.
         One thing: play its slot if it's already saved there, else send a single loop live
-        (as `pixowl show` does: a few seconds). Several: each needs a saved slot holding about
-        30 s of play, so turns are even. Slots are a cache: same content (item_hash) stays put;
-        new things go into free slots, then into slots the pick doesn't use."""
+        (a few seconds). Several: each needs a saved slot holding one loop; the playlist lists a
+        slot several times in a row to give it about 30 s. Slots are a cache: same content
+        (item_hash) stays put; new things go into free slots, then into slots the pick doesn't use."""
         pick = list(ids)
         lib = self.library
         ids = [i for i in ids if self._library_exists(i)]
@@ -398,7 +399,7 @@ class Service:
             await self.show_idle("clock")
             self._library_done(pick, [])
             return
-        opts = self._gallery_opts({"every": 30})
+        opts = self._gallery_opts()
         plan = []
         for i in ids:
             path = None if i == "b-owl" else await asyncio.to_thread(lib.panel_file, i)
@@ -423,9 +424,7 @@ class Service:
             try:
                 encoded = []
                 for i, path, h in need:
-                    min_tempo = 1.0 if lib.get(i)["kind"] == "message" else 0.3   # don't slow text down
-                    data, secs = await asyncio.to_thread(gallery_gif, path, opts[0], False, False,
-                                                         max_bytes=opts[4] * 1024, tempo=opts[5], min_tempo=min_tempo)
+                    data, secs = await asyncio.to_thread(gallery_gif, path, max_bytes=opts[1] * 1024)
                     encoded.append((i, h, data, secs))
                 left = sum(len(e[2]) for e in encoded)
                 for n, (i, h, data, secs) in enumerate(encoded):
@@ -435,7 +434,7 @@ class Service:
                     free = [s for s in range(1, GALLERY_MAX_SLOTS + 1) if s not in used]
                     slot = free[0] if free else min(s for s in used if s not in keep)
                     await self.device.send_gif(data, slot=slot, timeout=180)
-                    g.put(slot, h, lib.get(i)["name"], len(data), lib=i)
+                    g.put(slot, h, lib.get(i)["name"], len(data), lib=i, secs=secs)
                     cfgmod.save_state(self.state)
                     log.info("library %s → slot %d (%d B, %.0f s of play) in %.1f s", i, slot, len(data), secs,
                              time.monotonic() - t0)
@@ -445,21 +444,24 @@ class Service:
                     sent += len(data)
             finally:
                 self.sending = None
-        slots = []
+        plays = []
         for i, path, h in plan:
             if i == "b-owl":
                 await self.ensure_owl()
-                slots.append(OWL_SLOT)
+                plays.append((OWL_SLOT, None))                      # the owl takes one short turn
             else:
-                slots.append(by_hash[h])
-        slots = list(dict.fromkeys(slots))
+                plays.append((by_hash[h], g.secs(by_hash[h])))
+        plays = list(dict(plays).items())                           # same content twice: one turn
+        slots = playlist_entries(plays) if len(plays) > 1 else [plays[0][0]]
         await self.device.play_slots(slots)        # an explicit list, never an empty slot
         self._library_done(pick, slots, sent)
 
     def _library_done(self, pick: list[str], slots: list[int], sent: int = 0) -> None:
         self.library_shown = list(pick)
-        log.info("library: showing %s (slots %s, %d B sent) %.1f s after the pick", pick, slots, sent,
-                 time.monotonic() - getattr(self, "_pick_t", time.monotonic()))
+        took = time.monotonic() - self._pick_t if self._pick_t else None
+        self._pick_t = None
+        log.info("library: showing %s (slots %s, %d B sent)%s", pick, slots, sent,
+                 f" {took:.1f} s after the pick" if took is not None else " again")
 
     def library_view(self) -> dict:
         """What the web app needs: everything saved, what's showing (as item ids), upload progress."""
@@ -675,10 +677,10 @@ class Service:
     async def set_power(self, on: bool) -> None:
         """Off stays off (it's remembered, even across restarts) until `on` or a command you run."""
         self._check_paused()
-        self.state["leds_off"] = not on
-        cfgmod.save_state(self.state)
         await self._connect_now()
         await self.device.power(bool(on))
+        self.state["leds_off"] = not on          # remembered only once the panel has done it
+        cfgmod.save_state(self.state)
         if on:
             self.last_key = None              # redraw whatever should be showing now
 
@@ -790,8 +792,12 @@ class Service:
         try:
             p = paths.status_path()
             p.parent.mkdir(parents=True, exist_ok=True)
+            text = json.dumps(self.status(), indent=2)
+            if text == self._status_written:     # four ticks a second: don't wear out an SD card
+                return
             tmp = p.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.status(), indent=2))
+            tmp.write_text(text)
             tmp.replace(p)
+            self._status_written = text
         except OSError:
             pass

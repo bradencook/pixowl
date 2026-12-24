@@ -54,7 +54,8 @@ function Led({ id, src, size = 96 }) {
     return () => clearTimeout(t);
   }, [id, src]);
   const url = src || (id ? api.previewUrl(id) : null);
-  return html`<div class=${"ledbox" + (size ? "" : " w-full")} style=${size ? { width: size, height: size } : {}}>
+  return html`<div class=${"ledbox" + (size ? (size < 96 ? " ledbox-small" : "") : " w-full")}
+    style=${size ? { width: size, height: size } : {}}>
     ${url && html`<img class="led" src=${url} alt="" loading="lazy" />`}</div>`;
 }
 
@@ -201,7 +202,7 @@ function NowCard({ lib }) {
       : html`<p class="text-base-content/70">${caption}</p>`}
     ${showing.length > 1 && html`<div class="flex flex-wrap justify-center gap-2">${showing.map((id, i) =>
       html`<div class=${"rounded-lg outline-2 outline-offset-2 " + (i === turn % showing.length ? "outline-success" : "outline-transparent")}>
-        <${Led} id=${id} size=${56} /></div>`)}</div>`}
+        <${Led} id=${id} size=${64} /></div>`)}</div>`}
   </div></div>`;
 }
 

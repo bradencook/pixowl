@@ -100,6 +100,8 @@ black); background screens wait. `{"owner": "snake", "pixels": [[x, y, "ff0000"]
 to 256 pixels (`"000000"` turns one off; an empty list keeps the session alive). The panel takes
 ≈ 33 pixels/s, so send only what changed. `{"owner": "snake"}` to `/v1/live/stop` hands the
 panel back. A session that sends nothing for 10 s is ended. 409 if someone else owns it.
+The web app's Play screen (snake) uses this from the browser, with an owner name per open page
+(`snake-x1y2z3`).
 
 ### `PUT /v1/power`
 `{"on": true | false}`

@@ -160,6 +160,12 @@ and DonKracho's ESPHome component. Treat each as a lead to test, not a fact:
   into one write sends much faster (32 in one write took 54 ms), but the panel draws only the
   first command of each write and drops the rest. So ≈ 27 ms per pixel is the real ceiling;
   send changed pixels only, game pixels first.
+- **Measured 2026-12-24 (Pi Zero 2 W, browser over Wi-Fi), snake in the web app at 6-6.5 moves/s
+  (≈ 155 ms a move).** Fewer dots per move is what makes it smooth:
+  - Scores on the panel and a lighter head (3 dots a move, more when the score changed): updates took
+    103 ms (median), 90% under 277 ms, worst 335 ms. It looked jumpy whenever the score changed.
+  - No scores and a one-colour snake (2 dots a move, also when eating): 71 ms (median), 90% under
+    89 ms, worst 113 ms, so every update finished before the next move.
 - For comparison, a full-frame update as a ~125 B GIF takes ≈ 225 ms with ACKs (≈ 4.5/s):
   fine for animations, too slow for games.
 

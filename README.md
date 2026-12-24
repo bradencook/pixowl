@@ -54,6 +54,10 @@ emoji (framed and cleaned up on the phone; only the finished 32×32 frames are s
 picture dot by dot. pixowl decides what lives in the panel's slots. Made for a small computer
 like a Raspberry Pi behind a shop's panel.
 
+The **Play** screen is snake on the panel: steer with the arrow keys or WASD on a computer, or by
+swiping on a phone. One person plays at a time, and the panel goes back to what it was showing
+when you stop.
+
 There is no password: while it's on, anyone on your network can change the panel. Keep it to
 networks you trust.
 

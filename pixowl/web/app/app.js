@@ -8,6 +8,7 @@ import { html, render, useState, useEffect, useRef, useCallback, useMemo } from 
 import * as api from "./api.js";
 import { loadFile, emojiSource, firstFrame32, allFrames32, stripPngB64, drawFrame } from "./media.js";
 import { MIN_ZOOM } from "./pixels.js";
+import { Play } from "./play.js";
 
 const COLOURS = [["ffc800", "Yellow"], ["ffffff", "White"], ["3cc8ff", "Blue"], ["ff4040", "Red"],
                  ["28e678", "Green"], ["ff7ad9", "Pink"], ["rainbow", "Rainbow"]];
@@ -16,6 +17,7 @@ const EMOJI = ["🎉", "❤️", "😀", "😎", "👍", "👋", "🙏", "🔥",
 
 // Heroicons v2.2.0, 24px outline (MIT, Tailwind Labs; CREDITS.md)
 const ICONS = {
+  play: "M14.25 6.087c0-.355.186-.676.401-.959.221-.29.349-.634.349-1.003 0-1.036-1.007-1.875-2.25-1.875s-2.25.84-2.25 1.875c0 .369.128.713.349 1.003.215.283.401.604.401.959v0a.64.64 0 0 1-.657.643 48.39 48.39 0 0 1-4.163-.3c.186 1.613.293 3.25.315 4.907a.656.656 0 0 1-.658.663v0c-.355 0-.676-.186-.959-.401a1.647 1.647 0 0 0-1.003-.349c-1.036 0-1.875 1.007-1.875 2.25s.84 2.25 1.875 2.25c.369 0 .713-.128 1.003-.349.283-.215.604-.401.959-.401v0c.31 0 .555.26.532.57a48.039 48.039 0 0 1-.642 5.056c1.518.19 3.058.309 4.616.354a.64.64 0 0 0 .657-.643v0c0-.355-.186-.676-.401-.959a1.647 1.647 0 0 1-.349-1.003c0-1.035 1.008-1.875 2.25-1.875 1.243 0 2.25.84 2.25 1.875 0 .369-.128.713-.349 1.003-.215.283-.4.604-.4.959v0c0 .333.277.599.61.58a48.1 48.1 0 0 0 5.427-.63 48.05 48.05 0 0 0 .582-4.717.532.532 0 0 0-.533-.57v0c-.355 0-.676.186-.959.401-.29.221-.634.349-1.003.349-1.035 0-1.875-1.007-1.875-2.25s.84-2.25 1.875-2.25c.37 0 .713.128 1.003.349.283.215.604.401.96.401v0a.656.656 0 0 0 .658-.663 48.422 48.422 0 0 0-.37-5.36c-1.886.342-3.81.574-5.766.689a.578.578 0 0 1-.61-.58v0Z",
   now: "M6 20.25h12m-7.5-3v3m3-3v3m-10.125-3h17.25c.621 0 1.125-.504 1.125-1.125V4.875c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125Z",
   library: "M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z",
   message: "M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 0 1 .865-.501 48.172 48.172 0 0 0 3.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z",
@@ -30,7 +32,7 @@ const Icon = ({ name, cls = "size-6" }) => html`<svg xmlns="http://www.w3.org/20
   stroke-linejoin="round" d=${ICONS[name]} /></svg>`;
 
 const SCREENS = [["home", "Now", "now"], ["library", "Saved", "library"], ["message", "Message", "message"],
-                 ["add", "Add", "add"]];
+                 ["add", "Add", "add"], ["play", "Play", "play"]];
 
 function useDesktop() {
   const q = useMemo(() => matchMedia("(min-width: 1024px)"), []);
@@ -81,7 +83,7 @@ function LedFrames({ frames, delays, size = 192 }) {
 function App() {
   const desktop = useDesktop();
   const [lib, setLib] = useState(null);
-  const route = () => (location.hash.match(/^#\/(library|message|add)$/) || [])[1] || "home";
+  const route = () => (location.hash.match(/^#\/(library|message|add|play)$/) || [])[1] || "home";
   const [screen, setScreen] = useState(route());
   useEffect(() => {                                           // the phone's Back button walks back through screens
     const on = () => setScreen(route());
@@ -145,6 +147,7 @@ function App() {
         ${main === "library" && html`<${Library} ...${props} />`}
         ${main === "message" && html`<${Message} ...${props} />`}
         ${main === "add" && html`<${Add} ...${props} />`}
+        ${main === "play" && html`<${Play} say=${say} refresh=${refresh} />`}
       </section>
     </main>
     ${!desktop && html`<nav class="dock dock-md z-30 border-t border-base-300 bg-base-100">
@@ -186,17 +189,19 @@ function NowCard({ lib }) {
     return () => clearInterval(t);
   }, [showing.join()]);
   const current = showing.length ? showing[turn % showing.length] : null;
+  const game = /^snake.* \(live\)$/.test(lib.showing_text);      // someone is playing (play.js, or the terminal)
   let caption = lib.showing_text;
   if (showing.length === 1) caption = byId(lib, showing[0]).name;
   if (showing.length > 1) caption = `${showing.length} things taking turns, about 30 s each`;
   return html`<div class="card bg-base-100 shadow-sm"><div class="card-body items-center gap-3 text-center">
-    <h2 class="card-title self-start">${pending ? "Getting it ready…" : "Showing now"}</h2>
+    <h2 class="card-title self-start">${game ? "Snake is on right now" : pending ? "Getting it ready…" : "Showing now"}</h2>
     ${lib.paused && html`<div role="alert" class="alert alert-warning alert-soft text-left">pixowl is paused (someone is using the phone app). Changes wait until it's resumed.</div>`}
     ${!pending && !lib.connected && !lib.paused && html`<div role="alert" class="alert alert-warning alert-soft text-left">The panel isn't connected right now. Changes are saved and go up when it's back.</div>`}
     ${lib.power === "off" && html`<div role="alert" class="alert alert-info alert-soft text-left">The lights are off. Showing something turns them back on.</div>`}
-    <div class=${"w-full max-w-md" + (pending ? " opacity-60" : "")}>${current ? html`<${Led} id=${current} size=${0} />`
+    <div class=${"w-full max-w-md" + (pending || game ? " opacity-60" : "")}>${current ? html`<${Led} id=${current} size=${0} />`
       : html`<div class="ledbox w-full"></div>`}</div>
-    ${pending ? html`<p class="flex items-center gap-2 text-base-content/70"><span class="loading loading-spinner loading-sm"></span>${readyText(lib)}</p>
+    ${game ? html`<p class="text-base-content/70">${current ? "This comes back when the game ends." : "The panel goes back to normal when the game ends."}</p>`
+      : pending ? html`<p class="flex items-center gap-2 text-base-content/70"><span class="loading loading-spinner loading-sm"></span>${readyText(lib)}</p>
         ${showing.length > 1 && html`<p class="text-sm text-base-content/60">Things that take turns are saved on the panel first.
           After that, picking them again is quick.</p>`}`
       : html`<p class="text-base-content/70">${caption}</p>`}

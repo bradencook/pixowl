@@ -132,7 +132,7 @@ def test_install_replaces_hooks_and_skill_from_the_old_glowl_name(tmp_path, tmp_
 @pytest.mark.parametrize("w,h", [(10, 16), (10, 15), (15, 16), (15, 15), (10, 10)])
 def test_attention_tile_bang_is_crisp_and_centred(w, h):
     """The ! in a grid tile: a straight bar and a separate dot, centred, no smudges."""
-    frame = tiles.tile_frames({"state": "attention", "id": "a", "cwd": "/x"}, w, h, full=False)[4]
+    frame = tiles.tile_frames({"state": "attention", "id": "a", "cwd": "/x"}, w, h)[4]
     inner = [(x, y) for y in range(1, h - 1) for x in range(1, w - 1) if sum(frame.getpixel((x, y))) > 40]
     xs = sorted({x for x, _ in inner})
     assert xs and xs[0] + xs[-1] == w - 1, f"not centred: columns {xs}"
@@ -153,8 +153,8 @@ async def test_addon_reports_its_sessions_in_service_status(tmp_home):
     await addons.start_addons(svc)
     await a.tick(time.time())
     info = svc.status()["addon_info"]["claude"]
-    assert info["sessions"] == [{"project": "shop", "name": None, "state": "working", "tool": "Bash",
-                                 "color": info["sessions"][0]["color"]}]
+    assert info["sessions"] == [{"id": "s1", "kind": "session", "project": "shop", "name": None,
+                                 "state": "working", "tool": "Bash", "color": info["sessions"][0]["color"]}]
 
 
 def _cli_status(monkeypatch, status):
@@ -221,3 +221,135 @@ def test_pixowl_claude_shows_session_names(tmp_home, monkeypatch, capsys):
     out = capsys.readouterr().out
     line = next(l for l in out.splitlines() if "LED Display" in l)
     assert "pixowl" in line and "working (Bash)" in line
+
+
+# ---- sessions nobody has open: Claude Code's spare processes, background sessions, hiding
+def _mine(sid="s1"):
+    p = paths.state_dir() / "claude" / "sessions" / f"{sid}.json"
+    s = json.loads(p.read_text()); s["pid"] = os.getpid(); p.write_text(json.dumps(s))
+    return p.parent
+
+
+def test_a_spare_claude_process_shows_only_once_someone_types_in_it(tmp_home, monkeypatch):
+    from pixowl_claude import sessions
+    monkeypatch.setattr(sessions, "proc_command", lambda pid: "claude bg-spare --bg-spare /tmp/x.sock")
+    hook.handle(ev("SessionStart"), now=time.time())
+    d = _mine()
+    assert sessions.Sessions(d).load() == [], "a warm spare isn't a session anyone has open"
+    hook.handle(ev("UserPromptSubmit"), now=time.time())
+    assert [s["id"] for s in sessions.Sessions(d).load()] == ["s1"]
+
+
+def test_a_daemon_session_shows_only_while_its_window_is_open(tmp_home, tmp_path, monkeypatch):
+    # Claude Code can move the conversation you're talking to into a daemon-hosted process
+    # (--bg-pty-host); the window you typed in then shows it. Close that window and the daemon
+    # keeps the conversation running with nobody looking at it: off the panel.
+    from pixowl_claude import sessions
+    monkeypatch.setattr(sessions, "proc_command",
+                        lambda pid: "/x/claude --bg-pty-host /tmp/s.sock 188 55 -- c" if pid == 2 else "claude")
+    old_tr, new_tr = tmp_path / "old.jsonl", tmp_path / "new.jsonl"
+    old_tr.write_text('{"type":"agent-color","agentColor":"green"}\n'
+                      '{"type":"continued-in","sessionId":"s1","continuedInSessionId":"s2"}\n')
+    new_tr.write_text('{"type":"user"}\n')
+    t = time.time()
+    hook.handle(ev("UserPromptSubmit", sid="s1", transcript_path=str(old_tr)), now=t - 100)
+    hook.handle(ev("UserPromptSubmit", sid="s2", transcript_path=str(new_tr)), now=t - 50)
+    d = paths.state_dir() / "claude" / "sessions"
+    for sid, pid in (("s1", 1), ("s2", 2)):
+        p = d / f"{sid}.json"; s = json.loads(p.read_text()); s["pid"] = pid; p.write_text(json.dumps(s))
+    monkeypatch.setattr(sessions, "pid_alive", lambda pid: True)
+    got = sessions.Sessions(d).load(t)
+    assert [(s["id"], s["color"]) for s in got] == [("s2", "green")]
+    monkeypatch.setattr(sessions, "pid_alive", lambda pid: pid != 1)      # the window closed
+    assert sessions.Sessions(d).load(t) == []
+
+
+def test_a_daemon_session_nobody_opened_stays_off(tmp_home, monkeypatch):
+    from pixowl_claude import sessions
+    monkeypatch.setattr(sessions, "proc_command", lambda pid: "/x/claude --bg-pty-host /tmp/s.sock 188 55 -- c")
+    hook.handle(ev("UserPromptSubmit"), now=time.time())
+    assert sessions.Sessions(_mine()).load() == []
+
+
+def test_a_session_continued_in_another_hands_over_its_tile_and_colour(tmp_home, tmp_path):
+    from pixowl_claude import sessions
+    old_tr, new_tr = tmp_path / "old.jsonl", tmp_path / "new.jsonl"
+    old_tr.write_text('{"type":"agent-color","agentColor":"green"}\n{"type":"user"}\n'
+                      '{"type":"continued-in","sessionId":"s1","continuedInSessionId":"s2"}\n')
+    new_tr.write_text('{"type":"user"}\n')
+    t = time.time()
+    hook.handle(ev("UserPromptSubmit", sid="s1", transcript_path=str(old_tr)), now=t - 100)
+    hook.handle(ev("UserPromptSubmit", sid="s2", transcript_path=str(new_tr)), now=t - 50)
+    hook.handle(ev("Stop", sid="s2"), now=t - 40)
+    _mine("s1"); d = _mine("s2")
+    got = sessions.Sessions(d).load(t)
+    assert [s["id"] for s in got] == ["s2"], "the old copy stays 'working' forever otherwise"
+    assert got[0]["color"] == "green"
+
+
+def test_a_hidden_session_comes_back_when_it_does_something_new(tmp_home):
+    from pixowl_claude import sessions
+    t = time.time()
+    hook.handle(ev("UserPromptSubmit"), now=t - 10)
+    hook.handle(ev("Stop"), now=t - 5)
+    d = _mine()
+    sessions.hide(d.parent, "s1", now=t)
+    assert sessions.Sessions(d).load(t + 1) == []
+    hook.handle(ev("UserPromptSubmit"), now=t + 2)
+    assert [s["id"] for s in sessions.Sessions(d).load(t + 3)] == ["s1"]
+
+
+def test_a_hidden_session_that_needs_you_still_shows(tmp_home):
+    from pixowl_claude import sessions
+    t = time.time()
+    hook.handle(ev("PermissionRequest"), now=t - 5)
+    d = _mine()
+    sessions.hide(d.parent, "s1", now=t)
+    assert [s["id"] for s in sessions.Sessions(d).load(t + 1)] == ["s1"]
+
+
+def test_pixowl_claude_hide_by_colour_or_name(tmp_home, monkeypatch, capsys):
+    from pixowl import cli
+    from pixowl_claude import sessions
+    st = {**ST, "addon_info": {"claude": {"sessions": [
+        {"id": "aaa", "project": "shop", "name": None, "state": "idle", "tool": None, "color": "yellow"},
+        {"id": "bbb", "project": "website", "name": "navbar", "state": "finished", "tool": None, "color": "pink"}]}}}
+    _cli_status(monkeypatch, st)
+    assert cli.main(["claude", "hide", "yellow"]) == 0
+    assert cli.main(["claude", "hide", "navbar"]) == 0
+    assert set(sessions.hidden(paths.state_dir() / "claude")) == {"aaa", "bbb"}
+    assert cli.main(["claude", "hide", "purple"]) == 1
+    assert "yellow" in capsys.readouterr().err
+
+
+def test_a_tool_call_mid_turn_does_not_redraw_the_panel():
+    # Every new GIF restarts the panel's animation, so the spark jumped on every tool call.
+    from pixowl_claude.sessions import status_key
+    s = {"id": "s1", "cwd": "/x", "color": "red", "view_state": "thinking", "tools": ["Read"]}
+    assert status_key([s]) == status_key([{**s, "tools": ["Read", "Bash"]}])
+    done = {**s, "view_state": "ready", "turn_secs": 12}
+    assert status_key([done]) == status_key([{**done, "tools": ["Read", "Bash"], "turn_secs": 90}])
+
+
+def test_one_session_looks_like_a_big_grid_tile_with_its_colour_bar():
+    from pixowl_claude.colors import COLOR_RGB
+    for state in ("thinking", "attention", "done", "ready"):
+        s = {"id": "s1", "cwd": "/x", "color": "green", "view_state": state, "tools": ["Read"]}
+        frames = tiles.compose([s])
+        assert frames[0].tobytes() == tiles.tile_frames(s, 32, 32)[0].tobytes(), state
+        bar = {frames[0].getpixel((x, 31)) for x in range(32)}
+        assert bar == {tiles.sc(COLOR_RGB["green"], 0.8)}, state
+
+
+def test_a_resumed_session_with_a_color_gets_no_color_hint(tmp_home, tmp_path):
+    # Resuming starts a fresh session file, but the transcript remembers the /color.
+    t = tmp_path / "t.jsonl"
+    t.write_text('{"type":"user"}\n{"type":"agent-color","agentColor":"red"}\n')
+    assert hook.handle(ev("UserPromptSubmit", transcript_path=str(t)), now=100.0) is None
+    assert sess()["auto_color"] == "red"
+
+
+def test_a_new_session_gets_a_color_hint(tmp_home, tmp_path):
+    t = tmp_path / "t.jsonl"
+    t.write_text('{"type":"user"}\n')
+    assert hook.handle(ev("UserPromptSubmit", transcript_path=str(t)), now=100.0) == "cyan"

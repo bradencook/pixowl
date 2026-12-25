@@ -9,6 +9,10 @@ def _all(img):
     return [img.getpixel((x, y)) for y in range(32) for x in range(32)]
 
 
+def _lit(img):
+    return [(x, y) for y in range(32) for x in range(32) if img.getpixel((x, y)) != (0, 0, 0)]
+
+
 def test_owl_frames_32x32():
     frames, durs = owl.owl_frames()
     assert frames and len(frames) == len(durs)
@@ -17,87 +21,55 @@ def test_owl_frames_32x32():
 
 def test_owl_loop_length():
     _, durs = owl.owl_frames()
-    assert 9000 <= sum(durs) <= 13000
+    assert 4000 <= sum(durs) <= 7000
 
 
-def test_owl_is_a_big_head():
-    """Head only: the front view fills most of the panel, with big detailed eyes."""
-    front = owl.owl_frames()[0][0]
-    lit = [(x, y) for y in range(32) for x in range(32) if front.getpixel((x, y)) != (0, 0, 0)]
+def test_owl_is_a_small_head_in_the_middle():
+    """A loading icon: a 13x10 head centred on black, not a panel-filling portrait."""
+    lit = _lit(owl.owl_frames()[0][0])
     xs, ys = [p[0] for p in lit], [p[1] for p in lit]
-    assert max(xs) - min(xs) >= 27 and max(ys) - min(ys) >= 24
-    assert _all(front).count(owl.OWL_PALETTE["eye"]) >= 30      # two eyes, each ~4px across
+    assert (min(xs), max(xs), min(ys), max(ys)) == (9, 21, 11, 20)
+
+
+def test_owl_eyes_are_most_of_the_face():
+    front = owl.owl_frames()[0][0]
+    assert _all(front).count(owl.OWL_PALETTE["eye"]) >= 30        # two 5x5 eyes
+
+
+def test_owl_front_is_symmetric():
+    front = owl.owl_frames()[0][0]
+    for y in range(32):
+        for k in range(1, 7):
+            assert front.getpixel((15 - k, y)) == front.getpixel((15 + k, y)), (y, k)
 
 
 def test_owl_head_turn_has_back_view():
     frames, _ = owl.owl_frames()
-    eye, beak = owl.OWL_PALETTE["eye"], owl.OWL_PALETTE["beak"]
+    eye, beak, head = owl.OWL_PALETTE["eye"], owl.OWL_PALETTE["beak"], owl.OWL_PALETTE["head"]
     backs = [f for f in frames if eye not in _all(f) and beak not in _all(f)]
-    assert backs, "expected a back-of-head frame with no eyes and no beak"
-    assert eye in _all(frames[0]) and beak in _all(frames[0])
+    assert backs and head in _all(backs[0])
+
+
+def test_owl_tufts_move_with_the_turn():
+    frames, _ = owl.owl_frames()
+    tops = {tuple(x for x in range(32) if f.getpixel((x, 11)) != (0, 0, 0)) for f in frames}
+    assert len(tops) >= 3
+
+
+def test_owl_blink_is_one_thin_line_per_eye():
+    frames, _ = owl.owl_frames()
+    blink = frames[1]
+    eye = owl.OWL_PALETTE["eye"]
+    rows = {y for x, y in _lit(blink) if blink.getpixel((x, y)) == eye}
+    assert len(rows) == 1
+
+
+def test_owl_blue_is_bright_enough_to_see():
+    r, g, b = owl.OWL_PALETTE["head"]
+    assert b >= 150 and b > r and b > g
 
 
 def test_owl_gif_small():
     data = owl.owl_gif()
-    assert len(data) < 60_000
+    assert len(data) < 20_000
     assert Image.open(io.BytesIO(data)).n_frames <= 180
-
-
-def test_owl_has_big_ear_tufts():
-    """Tufts reach the top rows of the panel, clearly separate (dark gap between them)."""
-    front = owl.owl_frames()[0][0]
-    top = [(x, y) for y in range(3) for x in range(32) if front.getpixel((x, y)) != (0, 0, 0)]
-    assert len(top) >= 10
-    assert all(front.getpixel((x, 0)) == (0, 0, 0) for x in range(12, 20))  # gap between tufts
-
-
-def test_owl_no_lone_pixels_on_edges():
-    """Clean silhouette: no row whose lit run is a single pixel (e.g. the bottom of the curve)."""
-    for f in owl.owl_frames()[0]:
-        for y in range(32):
-            lit = [x for x in range(32) if f.getpixel((x, y)) != (0, 0, 0)]
-            if lit:
-                assert len(lit) >= 2, f"row {y} has a lone pixel"
-
-
-def test_owl_plumage_is_blue_so_the_beak_pops():
-    r, g, b = owl.OWL_PALETTE["head"]
-    br, bg, bb = owl.OWL_PALETTE["beak"]
-    assert b > r and b > g and br > bb
-
-
-def test_owl_neck_runs_straight_off_the_bottom():
-    """No curved chin: the bottom rows keep the same width all the way to the panel's edge."""
-    front = owl.owl_frames()[0][0]
-    widths = [sum(front.getpixel((x, y)) != (0, 0, 0) for x in range(32)) for y in range(27, 32)]
-    assert widths[-1] >= 16 and len(set(widths)) == 1
-
-
-def test_owl_blink_is_closed_lids_not_plumage():
-    """A blink shows pale closed lids with a dark lash line, never plumage-coloured holes."""
-    frames, _ = owl.owl_frames()
-    front, blink = frames[0], frames[1]
-    eye = owl.OWL_PALETTE["eye"]
-    assert eye not in _all(blink)
-    ex, ey = 9, 16                                       # inside the left eye
-    region = [blink.getpixel((x, y)) for y in range(ey - 3, ey + 4) for x in range(ex - 3, ex + 4)]
-    assert owl.OWL_PALETTE["face"] in region and owl.OWL_PALETTE["rim"] in region
-    assert owl.OWL_PALETTE["head"] not in region and "lid" not in owl.OWL_PALETTE
-
-
-def test_owl_chest_speckles_are_symmetric_facing_front():
-    frames, _ = owl.owl_frames()
-    im = frames[0].convert("RGB")             # frame 0 faces straight out; column 15 is the centre line
-    for y in range(26, 32):
-        row = [im.getpixel((x, y)) for x in range(32)]
-        for k in range(1, 15):
-            assert row[15 - k] == row[15 + k], f"row {y}, ±{k} from centre"
-
-
-def test_owl_chest_bib_has_rounded_top_corners():
-    frames, _ = owl.owl_frames()
-    im = frames[0].convert("RGB")
-    chest = owl.P["chest"]
-    assert im.getpixel((6, 28)) != chest and im.getpixel((24, 28)) != chest     # corners cut
-    assert im.getpixel((7, 28)) == chest and im.getpixel((23, 28)) == chest
-    assert im.getpixel((6, 29)) == chest and im.getpixel((24, 29)) == chest     # sides stay straight

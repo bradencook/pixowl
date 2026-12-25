@@ -1,0 +1,65 @@
+/* Source for style.css: Tailwind CSS + daisyUI. Build with scripts/build-web-css.sh. */
+@import "tailwindcss" source(none);
+@source "./app.js";
+@source "./play.js";
+@source "../index.html";
+@source not "./daisyui.mjs";
+@source not "./daisyui-theme.mjs";
+@plugin "./daisyui.mjs" {
+  themes: light --default, dark --prefersdark;
+}
+
+@layer components {
+  /* LED look: any 32x32 image cut into round dots, with the unlit dots faintly visible behind.
+     The dots are ONE picture of 32x32 circles stretched over the box. (A small tile repeated 32
+     times drifts off the image's pixels whenever the box isn't a multiple of 32 px wide, because
+     browsers round the tile size: seen on a phone, 2026-12-24.) */
+  .ledbox {
+    @apply aspect-square flex-none overflow-hidden rounded-xl p-0;
+    background: #000 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cpattern id='p' width='1' height='1' patternUnits='userSpaceOnUse'%3E%3Ccircle cx='.5' cy='.5' r='.32' fill='%231b1d22'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='32' height='32' fill='url(%23p)'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+  }
+  .led {
+    @apply block size-full;
+    image-rendering: pixelated;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cpattern id='p' width='1' height='1' patternUnits='userSpaceOnUse'%3E%3Ccircle cx='.5' cy='.5' r='.43' fill='%23000'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='32' height='32' fill='url(%23p)'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cpattern id='p' width='1' height='1' patternUnits='userSpaceOnUse'%3E%3Ccircle cx='.5' cy='.5' r='.43' fill='%23000'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='32' height='32' fill='url(%23p)'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+  }
+  /* too small for dots (under 3 px each): show the plain pixels */
+  .ledbox-small { background: #000; }
+  .ledbox-small .led { -webkit-mask: none; mask: none; }
+  .tile-add {
+    @apply flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2
+      border-dashed border-base-300 text-center text-xs text-base-content/60 transition hover:border-primary hover:text-primary;
+  }
+  /* edit mode: a still bin in the tile's corner (no press animation, nothing to overlap) */
+  .tile-del {
+    @apply absolute top-2 right-2 z-10 grid size-8 cursor-pointer place-items-center rounded-full bg-error
+      text-error-content shadow-md hover:brightness-110;
+  }
+  .swatch {
+    @apply size-9 cursor-pointer rounded-full border-4 border-transparent p-0 ring-1 ring-base-300;
+  }
+  .swatch-on { @apply border-base-100 ring-2 ring-primary; }
+  .swatch-rainbow { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+  /* as big as the space allows, but never taller than the window (the tools stay in reach) */
+  .draw-pad {
+    @apply block aspect-square cursor-crosshair rounded-xl;
+    width: min(100%, calc(100dvh - 19.5rem));
+    min-width: min(100%, 17rem);
+    margin-inline: auto;
+    touch-action: none;
+  }
+  /* phones: the pad reaches nearly to the card's edges */
+  @media (max-width: 767px) {
+    .draw-pad { width: calc(100% + 2rem); max-width: none; margin-inline: -1rem; }
+  }
+  /* while snake is on, a finger steers instead of scrolling the page */
+  .game-on { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .game-full {
+    padding-top: calc(1.5rem + env(safe-area-inset-top));
+    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  }
+  .cropper { @apply cursor-grab rounded-md outline-2 outline-base-content; touch-action: none; }
+  /* phones: the pick bar floats just above the dock */
+  .pick-bar.fixed { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+}

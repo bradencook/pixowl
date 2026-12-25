@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pixowl-spotify"
+version = "0.1.0"
+description = "pixowl add-on: show the album cover of what Spotify is playing."
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "Braden Cook" }]
+dependencies = ["pixowl"]
+
+[project.entry-points."pixowl.addons"]
+spotify = "pixowl_spotify.addon:SpotifyAddon"
+
+[tool.hatch.build.targets.wheel]
+packages = ["pixowl_spotify"]

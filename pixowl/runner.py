@@ -3,11 +3,25 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import signal
 import sys
 
 from pixowl import addons, api, config, lock, paths
 from pixowl.device import BleDevice, FakeDevice
 from pixowl.service import Service
+
+
+def stop_on_signals(loop, svc) -> None:
+    """SIGTERM (launchd/systemd stopping us) and SIGINT end the run loop normally, so the panel
+    is disconnected on the way out. Killed without that, BlueZ keeps the panel's only link open
+    and the next start can't connect (DEVICE_NOTES "Host-side notes")."""
+    def stop():
+        svc.stopping = True
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            loop.add_signal_handler(sig, stop)
+        except (NotImplementedError, RuntimeError):     # Windows, or not the main thread
+            pass
 
 
 async def _main(cfg: dict) -> None:
@@ -16,8 +30,9 @@ async def _main(cfg: dict) -> None:
     loaded, errors = addons.load_addons(cfg)
     svc = Service(cfg, config.load_state(), device, addons=loaded)
     svc.addon_errors.update(errors)
+    stop_on_signals(asyncio.get_running_loop(), svc)
     await addons.start_addons(svc)
-    runner = await api.serve(svc, cfg["api"]["host"], int(cfg["api"]["port"]), cfg["api"].get("token", ""))
+    runner = await api.serve(svc, cfg["api"]["host"], int(cfg["api"]["port"]))
     logging.getLogger("pixowl").info("listening on %s:%s", cfg["api"]["host"], cfg["api"]["port"])
     try:
         await svc.run()

@@ -20,15 +20,13 @@ class PixowlError(Exception):
 
 
 class Client:
-    def __init__(self, base_url: str = "http://127.0.0.1:7695", token: str = ""):
-        self.base_url, self.token = base_url.rstrip("/"), token
+    def __init__(self, base_url: str = "http://127.0.0.1:7695"):
+        self.base_url = base_url.rstrip("/")
 
     def request(self, method: str, path: str, body: dict | None = None, timeout: float = 20) -> dict:
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base_url + path, data=data, method=method)
         req.add_header("Content-Type", "application/json")
-        if self.token:
-            req.add_header("Authorization", f"Bearer {self.token}")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read() or b"{}")

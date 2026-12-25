@@ -313,7 +313,7 @@ def test_pixowl_claude_hide_by_colour_or_name(tmp_home, monkeypatch, capsys):
     from pixowl_claude import sessions
     st = {**ST, "addon_info": {"claude": {"sessions": [
         {"id": "aaa", "project": "shop", "name": None, "state": "idle", "tool": None, "color": "yellow"},
-        {"id": "bbb", "project": "Allmoxy", "name": "navbar", "state": "finished", "tool": None, "color": "pink"}]}}}
+        {"id": "bbb", "project": "website", "name": "navbar", "state": "finished", "tool": None, "color": "pink"}]}}}
     _cli_status(monkeypatch, st)
     assert cli.main(["claude", "hide", "yellow"]) == 0
     assert cli.main(["claude", "hide", "navbar"]) == 0

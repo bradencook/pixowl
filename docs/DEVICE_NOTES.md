@@ -110,6 +110,9 @@ Never ACK on this firmware (avoid): scoreboard, stopwatch/timer, rhythm modes.
   owl pixowl sent. No setting to change this is known. So **what the panel shows on its own
   after a power cut is decided only by which slots hold something**: keep a slot only if it's
   fine to show at power-up.
+- **Deleting slots (verified 2026-12-24 on the Pi's panel):** with the owl playing, deleting a filled
+  slot (1), the same slot again (now empty), and slots 28 and 29 were each ACKed in ≈ 100 ms, and the
+  panel still answered afterwards. So clearing all of 1–29 is safe and takes ≈ 3 s.
 - **Seen 2026-12-18:** while pixowl's 30-minute live clock GIF was playing, `playlist [30]`
   (logged as sent) did not change the screen; the clock stayed. Fits the theory below that the
   panel finishes the current GIF before acting on a mode change; a 30-minute GIF makes that wait

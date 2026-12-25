@@ -22,7 +22,7 @@ DEFAULTS: dict = {
         "clock_show_date": True,
         "clock_24h": False,
     },
-    "gallery": {"max_kb": 300},
+    "gallery": {"max_kb": 300, "keep_on_panel": True},
     "service": {"exit_after_idle_min": 0},
     "pinned": {"kind": "auto"},
     "addons": {},

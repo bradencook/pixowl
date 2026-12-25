@@ -144,6 +144,7 @@ For external tools that want a live layer without writing an add-on:
   panel's playlist, so the first time costs one upload per new thing (≈ 7 KB/s) and later picks
   of the same things are instant. The playlist is kept to 30 entries, so with many animations
   the turns get shorter. The clock only shows on its own; at most 29 at once (plus the owl).
+  With `[gallery] keep_on_panel = false` nothing is saved: each is sent when its turn comes.
   Returns at once; uploads happen in the background and `sending` reports them. Same as
   `PUT /v1/mode` with `{"kind": "library", "items": [...]}`, which waits for the panel.
 

@@ -22,7 +22,7 @@ from pixowl import protocol
 from pixowl.gallerymap import GalleryMap
 from pixowl.library import Library
 from pixowl.render.gallery import (GALLERY_ENCODER, GALLERY_MAX_SLOTS, OWL_SLOT,
-                                  gallery_gif, item_hash, playlist_entries)
+                                  gallery_gif, item_hash, playlist_entries, TURN_SECS)
 from pixowl.screen import Layer, Overlay, Screen, ScreenState, decide
 
 log = logging.getLogger("pixowl.service")
@@ -82,6 +82,7 @@ class Service:
         self.library_shown: list[str] | None = None   # the library pick the panel has confirmed
         self._library: Library | None = None
         self._status_written = ""
+        self._turns: tuple[list[str], float] | None = None   # what takes turns, and since when (owl-only panels)
         self._pick_t: float | None = None             # when the current library pick was made (for the log)
 
     # ------------------------------------------------------------------ connection
@@ -168,7 +169,17 @@ class Service:
             key += (int(now // 600),)
         if screen.kind == "idle" and p == "clock" and self._custom_clock_style():
             key += (int(now // 600),)
+        if screen.kind == "pinned" and p.get("kind") == "library" and not self._keep_on_panel:
+            key += (self._turn(p.get("items") or [], now),)
         return key
+
+    def _turn(self, items: list[str], now: float) -> int:
+        """How many turns have passed since these things started taking turns."""
+        if len(items) < 2:
+            return 0
+        if self._turns is None or self._turns[0] != items:
+            self._turns = (list(items), now)
+        return int((now - self._turns[1]) // TURN_SECS)
 
     # ------------------------------------------------------------------ main loop
     async def tick(self) -> None:
@@ -206,6 +217,7 @@ class Service:
                 self.screen, key = screen, self._key(screen, now)
                 if key != self.last_key and await self._ensure_connected():
                     try:
+                        await self._clear_panel()
                         await self.apply(screen)
                         self.last_key = key
                         self.warnings = [w for w in self.warnings if not w.startswith("couldn't show")]
@@ -306,6 +318,25 @@ class Service:
             self.state["owl_hash"] = h
             cfgmod.save_state(self.state)
 
+    @property
+    def _keep_on_panel(self) -> bool:
+        return bool(self.cfg["gallery"].get("keep_on_panel", True))
+
+    async def _clear_panel(self) -> None:
+        """With `gallery.keep_on_panel` off, empty every slot but the owl's, once: the panel plays
+        whatever is saved on it at power-up (DEVICE_NOTES "Power-up"). All of them, not just the ones
+        we know of, since another computer may have filled some. The owl is on screen meanwhile."""
+        if self._keep_on_panel or (self.state.get("panel_cleared") and not self.gallery.slots()):
+            return
+        await self.ensure_owl()
+        await self.device.play_slots([OWL_SLOT])
+        for slot in range(1, GALLERY_MAX_SLOTS + 1):
+            await self.device.delete_slot(slot)
+            self.gallery.drop(slot)
+        self.state["panel_cleared"] = True
+        cfgmod.save_state(self.state)
+        log.info("cleared the panel's slots; only the owl is saved on it now")
+
     async def show_idle(self, kind: str) -> None:
         if kind == "owl":
             await self.ensure_owl()
@@ -353,7 +384,7 @@ class Service:
         self.cfg["pinned"] = {"kind": "library", "items": ids}
         cfgmod.save_config(self.cfg)
         self.overlay_, self.last_key = None, None
-        self.library_shown = None
+        self.library_shown = self._turns = None
         self._pick_t = time.monotonic()
         log.info("library: picked %s", ids)
         if self.leds_off:
@@ -398,6 +429,9 @@ class Service:
         if ids == ["b-clock"]:
             await self.show_idle("clock")
             self._library_done(pick, [])
+            return
+        if not self._keep_on_panel:
+            await self._library_turn(pick, ids)
             return
         opts = self._gallery_opts()
         plan = []
@@ -455,6 +489,23 @@ class Service:
         slots = playlist_entries(plays) if len(plays) > 1 else [plays[0][0]]
         await self.device.play_slots(slots)        # an explicit list, never an empty slot
         self._library_done(pick, slots, sent)
+
+    async def _library_turn(self, pick: list[str], ids: list[str]) -> None:
+        """Send whichever of the pick has its turn now, saving nothing on the panel."""
+        item, slots, data = ids[self._turn(pick, self.clock()) % len(ids)], [0], b""
+        if item == "b-owl":
+            await self.ensure_owl()
+            slots = [OWL_SLOT]
+            await self.device.play_slots(slots)
+        else:
+            data = await asyncio.to_thread(self.library.preview, item)
+            self.sending = {"done": 0, "total": 1, "eta_s": round(len(data) / BLE_BYTES_PER_S)}
+            try:
+                await self.device.send_gif(data, timeout=120)
+            finally:
+                self.sending = None
+        if self.library_shown != pick or self._pick_t:         # log the pick, not every turn
+            self._library_done(pick, slots, len(data))
 
     def _library_done(self, pick: list[str], slots: list[int], sent: int = 0) -> None:
         self.library_shown = list(pick)

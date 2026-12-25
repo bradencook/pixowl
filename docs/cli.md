@@ -100,6 +100,8 @@ clock_24h = false
 
 [gallery]
 max_kb = 300                  # per item
+keep_on_panel = true          # false: save only the owl on the panel, so that's all it shows after a power
+                              # cut. Things taking turns are then sent one at a time, so pixowl must keep running
 
 [service]
 exit_after_idle_min = 0       # 0 = keep running

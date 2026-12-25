@@ -653,3 +653,81 @@ async def test_picture_clock_keeps_its_picture_after_the_saved_one_is_deleted(sv
     assert svc.library.preview("b-clock") == before
     await svc.custom_clock()
     assert svc.cfg["display"]["clock_style"] == "picture"
+
+
+# ---- gallery.keep_on_panel = false: only the owl lives on the panel, so that's all a power cut shows
+@pytest.fixture
+def owl_only(svc):
+    svc.cfg["gallery"]["keep_on_panel"] = False
+    return svc
+
+
+async def test_owl_only_clears_every_other_slot_once_with_the_owl_showing(owl_only):
+    svc = owl_only
+    svc.device._inner.slots = {1: b"old", 7: b"from another computer", 25: b"old"}
+    svc.gallery.put(1, "h", "old", 3)
+    await svc.tick()
+    calls = svc.device.calls
+    assert sorted(c[1][0] for c in calls if c[0] == "delete_slot") == list(range(1, 30))
+    first = calls.index(("delete_slot", (1,)))
+    assert ("play_slots", ([OWL_SLOT],)) in calls[:first], "nothing being deleted is on screen"
+    assert list(svc.device._inner.slots) == [OWL_SLOT] and svc.gallery.slots() == []
+    svc.last_key = None
+    await svc.tick()
+    assert svc.device.names().count("delete_slot") == 29, "once is enough"
+
+
+async def test_owl_only_takes_turns_without_saving_anything(owl_only):
+    svc = owl_only
+    a, b = _pic(svc, (200, 0, 0)), _pic(svc, (0, 200, 0))
+    await svc.show_library([a, b, "b-owl"]); await svc.tick()
+    assert svc.device.last_gif == svc.library.preview(a)
+    assert svc.library_view()["showing"] == [a, b, "b-owl"]
+    n = len(svc.device.calls)
+    svc.clock.t += 20; await svc.tick()
+    assert svc.device.calls[n:] == [], "still the first one's turn"
+    svc.clock.t += 11; await svc.tick()
+    assert svc.device.last_gif == svc.library.preview(b)
+    svc.clock.t += 30; await svc.tick()
+    assert svc.device.calls[-1] == ("play_slots", ([OWL_SLOT],))
+    svc.clock.t += 30; await svc.tick()
+    assert svc.device.last_gif == svc.library.preview(a), "and round again"
+    assert list(svc.device._inner.slots) == [OWL_SLOT] and svc.gallery.slots() == []
+
+
+async def test_owl_only_starts_a_new_pick_from_its_first_thing(owl_only):
+    svc = owl_only
+    a, b, c = _pic(svc, (200, 0, 0)), _pic(svc, (0, 200, 0)), _pic(svc, (0, 0, 200))
+    await svc.show_library([a, b]); await svc.tick()
+    svc.clock.t += 45; await svc.tick()
+    await svc.show_library([c, a]); await svc.tick()
+    assert svc.device.last_gif == svc.library.preview(c)
+    svc.clock.t += 29; await svc.tick()
+    assert svc.device.last_gif == svc.library.preview(c), "with a full turn"
+
+
+async def test_owl_only_carries_on_when_something_taking_turns_is_deleted(owl_only):
+    svc = owl_only
+    a, b, c = _pic(svc, (200, 0, 0)), _pic(svc, (0, 200, 0)), _pic(svc, (0, 0, 200))
+    await svc.show_library([a, b, c]); await svc.tick()
+    await svc.library_delete(a); await svc.tick()
+    assert svc.device.last_gif == svc.library.preview(b)
+    assert svc.library_view()["showing"] == [b, c]
+
+
+async def test_owl_only_finishes_clearing_after_the_link_drops_halfway(owl_only, monkeypatch):
+    svc = owl_only
+    inner, real, n = svc.device._inner, svc.device._inner.delete_slot, []
+
+    async def flaky(slot):
+        n.append(slot)
+        if len(n) == 5:
+            inner.connected = False
+            raise DeviceError("gone")
+        await real(slot)
+    monkeypatch.setattr(inner, "delete_slot", flaky)
+    await svc.tick()
+    assert not svc.state.get("panel_cleared")
+    svc.clock.t += 5
+    await svc.tick()
+    assert svc.state.get("panel_cleared") and set(n) == set(range(1, 30))

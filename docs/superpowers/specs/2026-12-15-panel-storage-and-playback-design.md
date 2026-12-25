@@ -77,6 +77,10 @@ saved on the panel", "showing what was last being shown is honestly a smoother w
   playlist is exactly what's showing, so a power cut keeps showing it. Turns are smooth and
   nothing is re-sent while it runs. Clocks are the exception (below).
 
+**Changed by the owner on 2026-12-24:** the Pi's panel should show just the owl after a power cut,
+so A was built, as a setting (`[gallery] keep_on_panel = false`; on by default for computers that
+sleep). A turn now costs 2–3 s of sending, not 5–10. The rest of this design isn't built.
+
 **Per-item length**
 
 - Seconds per turn (a duration slider) vs. **loops per turn (picked by the owner)**. Loops is

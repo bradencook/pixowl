@@ -43,7 +43,9 @@ pixowl status                                     # what the panel and service a
 
 Several things taking turns keep rotating after your computer sleeps: they live in the panel's
 own slots. If the panel loses power it plays everything saved on it until pixowl reconnects (about
-a minute) and puts back what should be showing. Full reference: [docs/cli.md](docs/cli.md).
+a minute) and puts back what should be showing. On a computer that's always on, like a Raspberry Pi,
+set `keep_on_panel = false` under `[gallery]` in the config: then only the owl is saved on the panel,
+and pixowl sends each thing when its turn comes. Full reference: [docs/cli.md](docs/cli.md).
 
 ## The web app
 
